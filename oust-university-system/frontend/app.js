@@ -1,0 +1,1129 @@
+/* ==========================================================================
+   app.js — واجهة النظام (SPA بسيط: hash router + views حسب الدور)
+   ========================================================================== */
+(function (global) {
+  'use strict';
+
+  /* ------------------------------ أدوات ------------------------------ */
+
+  function esc(value) {
+    return String(value === null || value === undefined ? '' : value)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+
+  function nf(n) {
+    if (n === null || n === undefined || n === '') return '—';
+    return Number(n).toLocaleString('en-US');
+  }
+
+  function fmtTime(iso) {
+    if (!iso) return '';
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return String(iso).slice(11, 16);
+    var hh = String(d.getHours()).padStart(2, '0');
+    var mm = String(d.getMinutes()).padStart(2, '0');
+    return hh + ':' + mm;
+  }
+
+  function fmtDate(iso) {
+    if (!iso) return '';
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return String(iso).slice(0, 10);
+    return d.toLocaleDateString('ar-EG', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  }
+
+  function fmtAi(text) {
+    return esc(text).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/\n/g, '<br>');
+  }
+
+  var ROLE_LABEL = { Admin: 'إدارة النظام', Student: 'طالب', Doctor: 'دكتور', Ta: 'معيد' };
+  var ROLE_BADGE = { Admin: 'badge-red', Student: 'badge', Doctor: 'badge-gold', Ta: 'badge-green' };
+
+  /* أيقونات SVG (أدق من الإيموجي ومش بتعتمد على خطوط النظام) */
+  var ICONS = {
+    home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/>',
+    book: '<path d="M4 4h8a3 3 0 0 1 3 3v13a3 3 0 0 0-3-3H4z"/><path d="M20 4h-5a3 3 0 0 0-3 3v13a3 3 0 0 1 3-3h5z"/>',
+    calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 11h18"/>',
+    chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+    bot: '<rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 3v5M9 13h.01M15 13h.01"/>',
+    chat: '<path d="M21 12a8 8 0 0 1-8 8H7l-4 3v-8a8 8 0 0 1 8-8h2a8 8 0 0 1 8 5z"/>',
+    user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>',
+    building: '<path d="M3 21h18M6 21V7l6-4 6 4v14"/><path d="M10 11h.01M14 11h.01M10 16h.01M14 16h.01"/>',
+    users: '<circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-3.5 3-5.5 7-5.5s7 2 7 5.5"/><path d="M17 8.5a3 3 0 0 1 0 5.5M18 20c0-2.5-.8-4-2-5"/>'
+  };
+
+  function icon(name) {
+    return '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" ' +
+      'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      (ICONS[name] || '') + '</svg>';
+  }
+
+  function toast(message, type) {
+    var root = document.getElementById('toast-root');
+    var el = document.createElement('div');
+    el.className = 'toast' + (type ? ' ' + type : '');
+    el.textContent = message;
+    root.appendChild(el);
+    setTimeout(function () {
+      el.style.opacity = '0';
+      setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 220);
+    }, 3600);
+  }
+
+  var modalRoot = null;
+  function closeModal() {
+    modalRoot.innerHTML = '';
+    modalRoot.classList.add('hidden');
+  }
+  function openModal(opts) {
+    modalRoot = document.getElementById('modal-root');
+    modalRoot.innerHTML =
+      '<div class="modal" role="dialog" aria-modal="true">' +
+        '<div class="modal-head"><h3>' + esc(opts.title) + '</h3>' +
+          '<button type="button" class="modal-close" data-close="1" aria-label="إغلاق">×</button></div>' +
+        '<div class="modal-body">' + (opts.body || '') + '</div>' +
+        (opts.footer ? '<div class="modal-foot">' + opts.footer + '</div>' : '') +
+      '</div>';
+    modalRoot.classList.remove('hidden');
+    modalRoot.querySelectorAll('[data-close]').forEach(function (b) {
+      b.addEventListener('click', closeModal);
+    });
+    if (opts.onMount) opts.onMount(modalRoot);
+  }
+
+  /* --------------------------- قائمة التنقل --------------------------- */
+
+  var NAV = {
+    Student: [
+      { id: 'dashboard', label: 'لوحة التحكم', icon: 'home' },
+      { id: 'courses', label: 'موادي', icon: 'book' },
+      { id: 'schedule', label: 'الجدول الدراسي', icon: 'calendar' },
+      { id: 'grades', label: 'درجاتي', icon: 'chart' },
+      { id: 'advisor', label: 'المستشار الذكي', icon: 'bot' },
+      { id: 'chat', label: 'شات الطلاب', icon: 'chat' },
+      { id: 'structures', label: 'هياكل البيانات', icon: 'chart' },
+      { id: 'profile', label: 'حسابي', icon: 'user' }
+    ],
+    Doctor: [
+      { id: 'dashboard', label: 'لوحة التحكم', icon: 'home' },
+      { id: 'courses', label: 'مقرراتي', icon: 'book' },
+      { id: 'grades', label: 'رصد الدرجات', icon: 'chart' },
+      { id: 'advisor', label: 'المستشار الذكي', icon: 'bot' },
+      { id: 'chat', label: 'رومات الكلية', icon: 'chat' },
+      { id: 'structures', label: 'هياكل البيانات', icon: 'chart' },
+      { id: 'profile', label: 'حسابي', icon: 'user' }
+    ],
+    Ta: [
+      { id: 'dashboard', label: 'لوحة التحكم', icon: 'home' },
+      { id: 'courses', label: 'المقررات', icon: 'book' },
+      { id: 'grades', label: 'رصد درجات السكشن', icon: 'chart' },
+      { id: 'advisor', label: 'المستشار الذكي', icon: 'bot' },
+      { id: 'chat', label: 'رومات الكلية', icon: 'chat' },
+      { id: 'structures', label: 'هياكل البيانات', icon: 'chart' },
+      { id: 'profile', label: 'حسابي', icon: 'user' }
+    ],
+    Admin: [
+      { id: 'dashboard', label: 'لوحة التحكم', icon: 'home' },
+      { id: 'faculties', label: 'الكليات والفرق', icon: 'building' },
+      { id: 'users', label: 'إدارة الحسابات', icon: 'users' },
+      { id: 'courses', label: 'المقررات', icon: 'book' },
+      { id: 'chat', label: 'الرومات', icon: 'chat' },
+      { id: 'structures', label: 'هياكل البيانات', icon: 'chart' },
+      { id: 'profile', label: 'حسابي', icon: 'user' }
+    ]
+  };
+
+  var TITLES = {
+    dashboard: ['لوحة التحكم', 'نظرة سريعة على حالتك في النظام'],
+    courses: ['المقررات', 'المقررات الدراسية ومكوّنات الدرجات'],
+    schedule: ['الجدول الدراسي', 'مواعيد المحاضرات والسكاشن'],
+    grades: ['الدرجات', 'تفصيل الدرجات ومكوّنات كل مقرر'],
+    advisor: ['المستشار الذكي', 'شرح المواضيع واختيار المواد ومراجعة الجدول'],
+    chat: ['الشات', 'رومات الكلية والفرقة'],
+    structures: ['هياكل البيانات', 'تجارب قياس حقيقية على 7200 حساب: بحث، إدخال، وترتيب'],
+    users: ['إدارة الحسابات', 'إنشاء وحذف حسابات الطلاب والهيئة المعاونة'],
+    faculties: ['الكليات والفرق', 'هيكل الجامعة وإدارة كلمات المرور'],
+    profile: ['حسابي', 'بياناتك وكلمة المرور']
+  };
+
+  /* ------------------------------ الحالة ------------------------------ */
+
+  var state = { view: null, params: {}, poll: null, chat: null, advisor: [], rooms: [] };
+
+  function clearPoll() {
+    if (state.poll) { clearInterval(state.poll); state.poll = null; }
+  }
+
+  /* ------------------------------ الدخول ------------------------------ */
+
+  function setModeBadge(mode) {
+    var badge = document.getElementById('mode-badge');
+    var pill = document.getElementById('mode-pill');
+    if (mode === 'api') {
+      badge.className = 'badge badge-green';
+      badge.textContent = 'متصل بالخادم';
+      if (pill) { pill.className = 'pill api'; pill.textContent = 'API'; }
+    } else {
+      badge.className = 'badge badge-amber';
+      badge.textContent = 'وضع العرض التجريبي';
+      if (pill) { pill.className = 'pill demo'; pill.textContent = 'بيانات تجريبية'; }
+    }
+  }
+
+  function showLoginError(msg) {
+    var el = document.getElementById('login-error');
+    el.textContent = msg;
+    el.hidden = !msg;
+  }
+
+  function doLogin(username, password) {
+    showLoginError('');
+    var btn = document.getElementById('login-submit');
+    btn.disabled = true;
+    btn.textContent = 'جارٍ الدخول…';
+    return Api.login(username, password).then(function (res) {
+      enterApp(res.user);
+    }).catch(function (err) {
+      showLoginError(err && err.message ? err.message : 'تعذّر الدخول.');
+    }).then(function () {
+      btn.disabled = false;
+      btn.textContent = 'دخول';
+    });
+  }
+
+  function enterApp(user) {
+    state.user = user;
+    document.getElementById('login-view').classList.add('hidden');
+    document.getElementById('app-view').classList.remove('hidden');
+    document.getElementById('user-name').textContent = user.fullName || user.username;
+    var meta = ROLE_LABEL[user.role] || user.role;
+    if (user.facultyName) meta += ' · ' + user.facultyName;
+    if (user.levelName) meta += ' · ' + user.levelName;
+    document.getElementById('user-meta').textContent = meta;
+    var roleBadge = document.getElementById('sidebar-role');
+    roleBadge.className = 'badge ' + (ROLE_BADGE[user.role] || 'badge');
+    roleBadge.textContent = ROLE_LABEL[user.role] || user.role;
+    buildNav(user.role);
+    if (user.mustChangePassword) promptPasswordChange(true);
+    var hash = (location.hash || '').replace(/^#\/?/, '');
+    var target = hash.split('/')[0];
+    if (!target || !NAV[user.role].some(function (n) { return n.id === target; })) {
+      target = 'dashboard';
+    }
+    navigate(target, {}, true);
+  }
+
+  function promptPasswordChange(forced) {
+    openModal({
+      title: forced ? 'لازم تغيّر كلمة المرور' : 'تغيير كلمة المرور',
+      body:
+        (forced
+          ? '<div class="notice notice-warn" style="margin-bottom:.9rem">كلمة المرور اللي بتستخدمها موحّدة لكل فرقة، فمحدش يعرفها غيرك. اختر كلمة مرور خاصة بيك دلوقتي.</div>'
+          : '') +
+        '<div class="field"><label for="pw-current">كلمة المرور الحالية</label>' +
+        '<input id="pw-current" type="password" autocomplete="current-password"></div>' +
+        '<div class="field"><label for="pw-new">كلمة المرور الجديدة (8 حروف على الأقل)</label>' +
+        '<input id="pw-new" type="password" autocomplete="new-password"></div>' +
+        '<div class="field"><label for="pw-new2">تأكيد كلمة المرور</label>' +
+        '<input id="pw-new2" type="password" autocomplete="new-password"></div>' +
+        '<p id="pw-error" class="form-error" hidden></p>',
+      footer: (forced ? '' : '<button type="button" class="btn btn-ghost" data-close="1">إلغاء</button>') +
+        '<button type="button" class="btn btn-primary" id="pw-save">حفظ</button>',
+      onMount: function (root) {
+        root.querySelector('#pw-save').addEventListener('click', function () {
+          var cur = root.querySelector('#pw-current').value;
+          var nw = root.querySelector('#pw-new').value;
+          var nw2 = root.querySelector('#pw-new2').value;
+          var errEl = root.querySelector('#pw-error');
+          if (nw.length < 8) { errEl.textContent = 'كلمة المرور الجديدة لازم 8 حروف على الأقل.'; errEl.hidden = false; return; }
+          if (nw !== nw2) { errEl.textContent = 'التأكيد مش مطابق.'; errEl.hidden = false; return; }
+          Api.changePassword(cur, nw).then(function () {
+            state.user.mustChangePassword = false;
+            closeModal();
+            toast('تم تغيير كلمة المرور.', 'success');
+          }).catch(function (e) {
+            errEl.textContent = e.message || 'تعذّر التغيير.';
+            errEl.hidden = false;
+          });
+        });
+      }
+    });
+  }
+
+  function logout() {
+    clearPoll();
+    Api.logout().then(function () {
+      state.user = null;
+      document.getElementById('app-view').classList.add('hidden');
+      document.getElementById('login-view').classList.remove('hidden');
+      document.getElementById('login-form').reset();
+      location.hash = '';
+      Api.init().then(setModeBadge);
+    });
+  }
+
+  /* ------------------------------ التنقل ------------------------------ */
+
+  function buildNav(role) {
+    var nav = document.getElementById('sidebar-nav');
+    nav.innerHTML = (NAV[role] || []).map(function (item) {
+      return '<button type="button" class="nav-item" data-view="' + item.id + '">' +
+        '<span class="nav-ico">' + icon(item.icon) + '</span><span>' + esc(item.label) + '</span></button>';
+    }).join('');
+    nav.querySelectorAll('.nav-item').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        navigate(btn.getAttribute('data-view'));
+        document.getElementById('sidebar').classList.remove('open');
+      });
+    });
+  }
+
+  function setActiveNav(view) {
+    document.querySelectorAll('.nav-item').forEach(function (b) {
+      b.classList.toggle('active', b.getAttribute('data-view') === view);
+    });
+  }
+
+  function navigate(view, params, replace) {
+    var seg = params && (params.id || params.sectionId);
+    var hash = '#/' + view + (seg ? '/' + seg : '');
+    if (replace) { history.replaceState(null, '', hash); }
+    else if (location.hash !== hash) { location.hash = hash; return; }
+    render(view, params || {});
+  }
+
+  function render(view, params) {
+    clearPoll();
+    state.view = view;
+    state.params = params || {};
+    state.renderId = (state.renderId || 0) + 1;
+    var token = state.renderId;
+    var meta = TITLES[view] || ['—', ''];
+    document.getElementById('page-title').textContent = meta[0];
+    document.getElementById('page-subtitle').textContent = meta[1];
+    setActiveNav(view);
+    var root = document.getElementById('view');
+    root.innerHTML = '<div class="card"><div class="skeleton" style="width:40%"></div>' +
+      '<div class="skeleton" style="margin-top:.7rem;width:70%"></div>' +
+      '<div class="skeleton" style="margin-top:.7rem;width:55%"></div></div>';
+    /* كل عرض بيتبني في حاوية منفصلة، وميتعرضش للشاشة غير لو لسه هو الأحدث
+       (يمنع إن عرض قديم تأخر تحميله يمسح صفحة أحدث). */
+    var holder = document.createElement('div');
+    var fn = VIEWS[view] || VIEWS.dashboard;
+    Promise.resolve().then(function () { return fn(holder, state.params); }).then(function () {
+      if (token !== state.renderId) return;
+      root.innerHTML = '';
+      while (holder.firstChild) root.appendChild(holder.firstChild);
+      root.focus();
+    }).catch(function (err) {
+      if (token !== state.renderId) return;
+      root.innerHTML = '<div class="notice notice-danger">تعذّر تحميل الصفحة: ' + esc(err && err.message ? err.message : err) + '</div>';
+    });
+  }
+
+  /* ------------------------------ العروض ------------------------------ */
+
+  var VIEWS = {};
+
+  VIEWS.dashboard = async function (root) {
+    var data = await Api.dashboard();
+    var user = state.user;
+    var html = '<div class="stat-grid">' + data.stats.map(function (s, i) {
+      return '<div class="stat ' + (i === 2 ? 'gold' : i === 3 ? 'green' : '') + '">' +
+        '<div class="stat-label">' + esc(s.label) + '</div>' +
+        '<div class="stat-value">' + esc(s.value) + '</div>' +
+        '<div class="stat-foot">' + esc(s.foot || '') + '</div></div>';
+    }).join('') + '</div>';
+
+    html += '<div class="grid-2">';
+    (data.cards || []).forEach(function (c) {
+      html += '<div class="card"><div class="card-head"><h3>' + esc(c.title) + '</h3></div>';
+      if (c.type === 'schedule') {
+        if (!c.items || !c.items.length) html += '<div class="empty">مفيش عناصر لعرضها.</div>';
+        else {
+          html += '<ul class="list">' + c.items.map(function (it) {
+            return '<li><div><strong>' + esc(it.title) + '</strong><div class="small muted">' + esc(it.meta) + '</div></div></li>';
+          }).join('') + '</ul>';
+        }
+      } else if (c.type === 'bars') {
+        html += c.items.map(function (it) {
+          return '<div style="margin-bottom:.7rem"><div class="row" style="justify-content:space-between">' +
+            '<span class="small">' + esc(it.label) + '</span><span class="small muted">' + nf(it.value) + '</span></div>' +
+            '<div class="bar"><span style="width:' + Number(it.percent || 0) + '%"></span></div></div>';
+        }).join('');
+      } else if (c.type === 'notice') {
+        html += '<div class="notice notice-info">' + esc(c.text) + '</div>';
+      }
+      html += '</div>';
+    });
+
+    if (user.role === 'Admin') {
+      var ov = await Api.overview();
+      html += '<div class="card"><div class="card-head"><h3>حالة النظام</h3>' +
+        '<span class="badge badge-muted">' + esc(data.semester || '') + '</span></div>' +
+        '<dl class="kv">' +
+        '<dt>الفرق</dt><dd>' + nf(ov.levels) + '</dd>' +
+        '<dt>المقررات</dt><dd>' + nf(ov.courses) + '</dd>' +
+        '<dt>السكاشن</dt><dd>' + nf(ov.sections) + '</dd>' +
+        '<dt>التسجيلات</dt><dd>' + nf(ov.enrollments) + '</dd>' +
+        '<dt>الرومات</dt><dd>' + nf(ov.rooms) + ' · ' + nf(ov.messages) + ' رسالة</dd>' +
+        '</dl></div>';
+    }
+    html += '</div>';
+    root.innerHTML = html;
+  };
+
+  VIEWS.courses = async function (root) {
+    var user = state.user;
+    if (user.role === 'Student') {
+      var items = await Api.myCourses();
+      if (!items.length) { root.innerHTML = '<div class="card empty"><h3>مفيش مقررات مسجّلة</h3><p>راجع شؤون الطلاب للتسجيل.</p></div>'; return; }
+      root.innerHTML = '<div class="grid-2">' + items.map(function (c) {
+        return '<div class="card"><div class="card-head"><div><h3>' + esc(c.nameAr) + '</h3>' +
+          '<div class="course-code">' + esc(c.code) + ' · ' + c.creditHours + ' ساعات</div></div>' +
+          '<div class="row-end"><span class="badge ' + (c.percent >= 60 ? 'badge-green' : 'badge-red') + '">' +
+          c.percent.toFixed(1) + '% · ' + esc(c.letter) + '</span></div></div>' +
+          '<dl class="kv"><dt>الدكتور</dt><dd>' + esc(c.doctorName || '—') + '</dd>' +
+          '<dt>الموعد</dt><dd>' + esc(c.day || '—') + ' ' + esc(c.startTime || '') + '-' + esc(c.endTime || '') + '</dd>' +
+          '<dt>القاعة</dt><dd>' + esc(c.room || '—') + '</dd></dl>' +
+          '<div style="margin-top:.8rem">' + (c.components || []).map(function (comp) {
+            var pct = comp.maxScore ? (Number(comp.score) / Number(comp.maxScore)) * 100 : 0;
+            return '<div style="margin-bottom:.45rem"><div class="row" style="justify-content:space-between">' +
+              '<span class="small">' + esc(comp.name) + ' (' + comp.weight + '%)</span>' +
+              '<span class="small muted">' + (comp.score === null ? '—' : Number(comp.score).toFixed(1)) + ' / ' + comp.maxScore + '</span></div>' +
+              '<div class="bar gold"><span style="width:' + Math.max(0, Math.min(100, pct)) + '%"></span></div></div>';
+          }).join('') + '</div></div>';
+      }).join('') + '</div>';
+      return;
+    }
+
+    var courses = await Api.courses();
+    root.innerHTML = '<div class="card"><div class="card-head"><h3>المقررات (' + nf(courses.length) + ')</h3></div>' +
+      '<div class="table-wrap"><table class="table"><thead><tr>' +
+      '<th>الكود</th><th>المقرر</th><th class="num">الساعات</th><th class="num">الفرقة</th>' +
+      '<th>المتطلب السابق</th><th class="num">السكاشن</th></tr></thead><tbody>' +
+      courses.map(function (c) {
+        return '<tr><td class="mono">' + esc(c.code) + '</td><td>' + esc(c.nameAr) +
+          '<div class="small muted">' + esc((c.topics || []).slice(0, 3).join(' · ')) + '</div></td>' +
+          '<td class="num">' + c.creditHours + '</td><td class="num">' + c.levelNumber + '</td>' +
+          '<td class="mono small">' + esc(c.prerequisiteCode || '—') + '</td>' +
+          '<td class="num">' + nf(c.sections) + '</td></tr>';
+      }).join('') + '</tbody></table></div></div>';
+  };
+
+  VIEWS.schedule = async function (root) {
+    var secs = await Api.schedule();
+    if (!secs.length) { root.innerHTML = '<div class="card empty"><h3>مفيش مواعيد</h3></div>'; return; }
+    var days = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس'];
+    var conflicts = [];
+    for (var i = 0; i < secs.length; i++) {
+      for (var j = i + 1; j < secs.length; j++) {
+        if (secs[i].day === secs[j].day && secs[i].startTime < secs[j].endTime && secs[j].startTime < secs[i].endTime) {
+          conflicts.push([secs[i], secs[j]]);
+        }
+      }
+    }
+    var html = '';
+    if (conflicts.length) {
+      html += '<div class="notice notice-danger" style="margin-bottom:1rem"><strong>تعارض في الجدول:</strong> ' +
+        conflicts.map(function (p) { return esc(p[0].courseCode || p[0].courseName) + ' مع ' + esc(p[1].courseCode || p[1].courseName); }).join(' · ') +
+        '</div>';
+    }
+    html += '<div class="grid-2">' + days.map(function (day) {
+      var list = secs.filter(function (s) { return s.day === day; }).sort(function (a, b) { return a.startTime < b.startTime ? -1 : 1; });
+      return '<div class="card"><div class="card-head"><h3>' + esc(day) + '</h3>' +
+        '<span class="badge badge-muted">' + list.length + ' محاضرة</span></div>' +
+        (list.length ? '<ul class="list">' + list.map(function (s) {
+          return '<li><div class="grow"><strong>' + esc(s.courseCode || '') + ' — ' + esc(s.courseName || '') + '</strong>' +
+            '<div class="small muted">' + esc(s.startTime) + '-' + esc(s.endTime) + ' · ' + esc(s.room || '') + '</div>' +
+            '<div class="small muted">' + esc(s.doctorName || '') + (s.taName ? ' · معيد: ' + esc(s.taName) : '') + '</div></div></li>';
+        }).join('') + '</ul>' : '<div class="empty small">مفيش محاضرات</div>') + '</div>';
+    }).join('') + '</div>';
+    root.innerHTML = html;
+  };
+
+  VIEWS.grades = async function (root) {
+    var user = state.user;
+    if (user.role === 'Student') {
+      var items = await Api.grades();
+      if (!items.length) { root.innerHTML = '<div class="card empty"><h3>مفيش درجات مسجّلة</h3></div>'; return; }
+      var avg = items.reduce(function (s, i) { return s + i.percent; }, 0) / items.length;
+      var html = '<div class="stat-grid">' +
+        '<div class="stat"><div class="stat-label">المتوسط</div><div class="stat-value">' + avg.toFixed(1) + '%</div>' +
+        '<div class="stat-foot">تقدير ' + esc(DemoData.gradePoint(avg).letter) + '</div></div>' +
+        '<div class="stat gold"><div class="stat-label">عدد المقررات</div><div class="stat-value">' + items.length + '</div>' +
+        '<div class="stat-foot">' + items.reduce(function (s, i) { return s + i.creditHours; }, 0) + ' ساعة معتمدة</div></div>' +
+        '<div class="stat green"><div class="stat-label">أعلى مقرر</div><div class="stat-value">' +
+        Math.max.apply(null, items.map(function (i) { return i.percent; })).toFixed(1) + '%</div>' +
+        '<div class="stat-foot">' + esc(items.slice().sort(function (a, b) { return b.percent - a.percent; })[0].nameAr) + '</div></div>' +
+        '</div>';
+      html += '<div class="card"><div class="card-head"><h3>تفصيل الدرجات</h3>' +
+        '<div class="row-end"><button class="btn btn-ghost btn-sm" type="button" id="btn-print">طباعة / PDF</button></div></div>' +
+        '<div class="table-wrap"><table class="table"><thead><tr><th>المقرر</th>' +
+        '<th class="num">الكويزات</th><th class="num">العملي</th><th class="num">الميدتيرم</th><th class="num">النهائي</th>' +
+        '<th class="num">المجموع</th><th class="num">التقدير</th></tr></thead><tbody>' +
+        items.map(function (c) {
+          var byName = {};
+          (c.components || []).forEach(function (comp) { byName[comp.name] = comp; });
+          var comps = c.components || [];
+          return '<tr><td><strong>' + esc(c.nameAr) + '</strong><div class="small muted mono">' + esc(c.code) + '</div></td>' +
+            comps.map(function (comp) {
+              return '<td class="num">' + (comp.score === null ? '—' : Number(comp.score).toFixed(1)) +
+                '<span class="small muted">/' + comp.maxScore + '</span></td>';
+            }).join('') +
+            '<td class="num"><strong>' + c.total.toFixed(1) + '</strong></td>' +
+            '<td class="num"><span class="badge ' + (c.percent >= 60 ? 'badge-green' : 'badge-red') + '">' + esc(c.letter) + '</span></td></tr>';
+        }).join('') + '</tbody></table></div></div>';
+      root.innerHTML = html;
+      var pb = root.querySelector('#btn-print');
+      if (pb) pb.addEventListener('click', function () { window.print(); });
+      return;
+    }
+
+    /* دكتور / معيد: رصد الدرجات */
+    var secs = await Api.schedule();
+    if (!secs.length) { root.innerHTML = '<div class="card empty"><h3>مفيش سكاشن مسندة ليك</h3></div>'; return; }
+    var activeId = state.params.sectionId || secs[0].id;
+    root.innerHTML =
+      '<div class="card" style="margin-bottom:1rem"><div class="row">' +
+        '<label for="sec-select" class="small"><strong>السكشن:</strong></label>' +
+        '<select id="sec-select" style="max-width:420px">' +
+        secs.map(function (s) {
+          return '<option value="' + s.id + '"' + (String(s.id) === String(activeId) ? ' selected' : '') + '>' +
+            esc(s.courseCode + ' — ' + s.courseName + ' · ' + s.day + ' ' + s.startTime) + '</option>';
+        }).join('') + '</select>' +
+        '<div class="row-end"><span class="badge badge-muted" id="roster-count">—</span></div>' +
+      '</div></div><div id="roster-box"><div class="card"><div class="skeleton" style="width:50%"></div></div></div>';
+
+    root.querySelector('#sec-select').addEventListener('change', function (e) {
+      navigate('grades', { sectionId: e.target.value }, true);
+    });
+
+    var data = await Api.roster(activeId);
+    var box = root.querySelector('#roster-box');
+    root.querySelector('#roster-count').textContent = nf(data.rows.length) + ' طالب';
+    var comps = (data.course && data.course.components) || [];
+    box.innerHTML = '<div class="card"><div class="card-head"><div><h3>' + esc(data.course ? data.course.nameAr : '') + '</h3>' +
+      '<div class="small muted">' + esc(data.section.day) + ' ' + esc(data.section.startTime) + '-' + esc(data.section.endTime) +
+      ' · ' + esc(data.section.room) + '</div></div>' +
+      '<div class="row-end"><button class="btn btn-ghost btn-sm" type="button" id="btn-roster-print">طباعة كشف</button></div></div>' +
+      '<div class="notice notice-info" style="margin-bottom:.8rem">الدرجة بتتحفظ تلقائيًا لما تكتبها وتخرج من الخانة. مجموع المكوّنات = 100%.</div>' +
+      '<div class="table-wrap"><table class="table"><thead><tr><th class="num">#</th><th>الكود</th><th>الطالب</th>' +
+      comps.map(function (c) { return '<th class="num">' + esc(c.name) + '<div class="small muted">من ' + c.maxScore + '</div></th>'; }).join('') +
+      '<th class="num">المجموع</th><th class="num">التقدير</th></tr></thead><tbody>' +
+      data.rows.map(function (r, idx) {
+        return '<tr data-enroll="' + r.enrollmentId + '"><td class="num">' + (idx + 1) + '</td>' +
+          '<td class="mono small">' + esc(r.code) + '</td><td>' + esc(r.fullName) + '</td>' +
+          (r.components || []).map(function (c) {
+            return '<td class="num"><input type="number" min="0" max="' + c.maxScore + '" step="0.5" value="' +
+              (c.score === null ? '' : Number(c.score).toFixed(1)) + '" data-comp="' + c.id + '" ' +
+              'style="width:76px;text-align:center;padding:.25rem"></td>';
+          }).join('') +
+          '<td class="num"><strong class="js-total">' + r.total.toFixed(1) + '</strong></td>' +
+          '<td class="num"><span class="badge js-letter ' + (r.percent >= 60 ? 'badge-green' : 'badge-red') + '">' + esc(r.letter) + '</span></td></tr>';
+      }).join('') + '</tbody></table></div></div>';
+
+    box.querySelectorAll('input[data-comp]').forEach(function (input) {
+      input.addEventListener('change', function () {
+        var tr = input.closest('tr');
+        var enrollId = tr.getAttribute('data-enroll');
+        var val = input.value === '' ? null : Number(input.value);
+        if (val !== null && (isNaN(val) || val < 0 || val > Number(input.max))) {
+          toast('الدرجة لازم تكون بين 0 و' + input.max, 'error');
+          return;
+        }
+        Api.saveGrade(enrollId, input.getAttribute('data-comp'), val).then(function () {
+          var compsInRow = [];
+          tr.querySelectorAll('input[data-comp]').forEach(function (inp, i) {
+            compsInRow.push({ id: i, weight: comps[i].weight, maxScore: comps[i].maxScore, score: inp.value === '' ? null : Number(inp.value) });
+          });
+          var sum = Api.computeTotal(compsInRow, function (c) { return c.score; });
+          tr.querySelector('.js-total').textContent = sum.total.toFixed(1);
+          var letter = tr.querySelector('.js-letter');
+          letter.textContent = sum.letter;
+          letter.className = 'badge js-letter ' + (sum.percent >= 60 ? 'badge-green' : 'badge-red');
+          toast('تم حفظ الدرجة.', 'success');
+        }).catch(function (e) { toast(e.message || 'تعذّر الحفظ.', 'error'); });
+      });
+    });
+    var rp = box.querySelector('#btn-roster-print');
+    if (rp) rp.addEventListener('click', function () { window.print(); });
+  };
+
+  VIEWS.users = async function (root) {
+    var facs = await Api.faculties();
+    var q = state.params.q || '';
+    var facId = state.params.facultyId || '';
+    var lvlId = state.params.levelId || '';
+    var page = Number(state.params.page || 1);
+    var data = await Api.students({ q: q, facultyId: facId, levelId: lvlId, page: page, pageSize: 25 });
+    var pages = Math.max(1, Math.ceil(data.total / data.pageSize));
+
+    root.innerHTML =
+      '<div class="card" style="margin-bottom:1rem"><div class="row">' +
+        '<input type="search" id="u-q" placeholder="ابحث بالكود أو الاسم" value="' + esc(q) + '" style="max-width:280px">' +
+        '<select id="u-fac" style="max-width:230px"><option value="">كل الكليات</option>' +
+        facs.map(function (f) { return '<option value="' + f.id + '"' + (String(f.id) === String(facId) ? ' selected' : '') + '>' + esc(f.nameAr) + '</option>'; }).join('') +
+        '</select>' +
+        '<select id="u-lvl" style="max-width:200px"><option value="">كل الفرق</option>' +
+        facs.filter(function (f) { return !facId || String(f.id) === String(facId); }).map(function (f) {
+          return f.levels.map(function (l) {
+            return '<option value="' + l.id + '"' + (String(l.id) === String(lvlId) ? ' selected' : '') + '>' +
+              esc(f.nameAr.replace('كلية ', '') + ' · ' + l.nameAr) + '</option>';
+          }).join('');
+        }).join('') + '</select>' +
+        '<button class="btn btn-primary" type="button" id="u-search">بحث</button>' +
+        '<div class="row-end"><span class="badge badge-muted">' + nf(data.total) + ' حساب</span>' +
+        '<button class="btn btn-gold" type="button" id="u-add">+ إضافة حساب</button></div>' +
+      '</div></div>' +
+      '<div class="card"><div class="card-head"><h3>الحسابات</h3>' +
+        '<div class="row-end"><span class="small muted">صفحة ' + page + ' من ' + pages + '</span></div></div>' +
+      '<div class="table-wrap"><table class="table"><thead><tr>' +
+      '<th class="num">#</th><th>الكود</th><th>الاسم</th><th>الكلية</th><th class="num">الفرقة</th>' +
+      '<th class="num">المعدل</th><th class="num">الحالة</th><th class="num">إجراءات</th></tr></thead><tbody>' +
+      (data.rows.length ? data.rows.map(function (r, i) {
+        return '<tr><td class="num">' + ((page - 1) * data.pageSize + i + 1) + '</td>' +
+          '<td class="mono small">' + esc(r.code) + '</td><td>' + esc(r.fullName) + '</td>' +
+          '<td class="small">' + esc(r.facultyName) + '</td><td class="num">' + esc(r.levelNumber || '—') + '</td>' +
+          '<td class="num">' + (r.gpa ? Number(r.gpa).toFixed(2) : '—') + '</td>' +
+          '<td class="num"><span class="badge ' + (r.active ? 'badge-green' : 'badge-red') + '">' + (r.active ? 'نشط' : 'موقوف') + '</span></td>' +
+          '<td class="num"><button class="btn btn-danger btn-sm" type="button" data-del="' + r.id + '" data-name="' + esc(r.fullName) + '">حذف</button></td></tr>';
+      }).join('') : '<tr><td colspan="8" class="table-empty">مفيش نتائج مطابقة.</td></tr>') +
+      '</tbody></table></div>' +
+      '<div class="row" style="margin-top:.9rem;justify-content:center">' +
+        '<button class="btn btn-ghost btn-sm" type="button" id="p-prev"' + (page <= 1 ? ' disabled' : '') + '>السابق</button>' +
+        '<button class="btn btn-ghost btn-sm" type="button" id="p-next"' + (page >= pages ? ' disabled' : '') + '>التالي</button>' +
+      '</div></div>';
+
+    function reload(extra) {
+      var next = { q: root.querySelector('#u-q').value, facultyId: root.querySelector('#u-fac').value, levelId: root.querySelector('#u-lvl').value, page: page };
+      Object.keys(extra || {}).forEach(function (k) { next[k] = extra[k]; });
+      navigate('users', next, true);
+    }
+
+    root.querySelector('#u-search').addEventListener('click', function () { reload({ page: 1 }); });
+    root.querySelector('#u-q').addEventListener('keydown', function (e) { if (e.key === 'Enter') reload({ page: 1 }); });
+    root.querySelector('#u-fac').addEventListener('change', function () { reload({ page: 1, levelId: '' }); });
+    root.querySelector('#u-lvl').addEventListener('change', function () { reload({ page: 1 }); });
+    root.querySelector('#p-prev').addEventListener('click', function () { reload({ page: Math.max(1, page - 1) }); });
+    root.querySelector('#p-next').addEventListener('click', function () { reload({ page: Math.min(pages, page + 1) }); });
+
+    root.querySelectorAll('[data-del]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var id = btn.getAttribute('data-del');
+        var name = btn.getAttribute('data-name');
+        openModal({
+          title: 'تأكيد حذف الحساب',
+          body: '<div class="notice notice-danger">هتحذف حساب <strong>' + esc(name) + '</strong> نهائيًا مع تسجيلاته. العملية دي مالهاش رجوع.</div>',
+          footer: '<button class="btn btn-ghost" type="button" data-close="1">إلغاء</button>' +
+            '<button class="btn btn-danger" type="button" id="confirm-del">حذف نهائي</button>',
+          onMount: function (m) {
+            m.querySelector('#confirm-del').addEventListener('click', function () {
+              Api.deleteUser(id).then(function () {
+                closeModal(); toast('تم حذف الحساب.', 'success'); reload({});
+              }).catch(function (e) { toast(e.message || 'تعذّر الحذف.', 'error'); });
+            });
+          }
+        });
+      });
+    });
+
+    root.querySelector('#u-add').addEventListener('click', function () {
+      openModal({
+        title: 'إضافة حساب جديد',
+        body:
+          '<div class="field"><label for="n-name">الاسم الكامل</label><input id="n-name" type="text"></div>' +
+          '<div class="field"><label for="n-role">الدور</label><select id="n-role">' +
+          '<option value="Student">طالب</option><option value="Doctor">دكتور</option><option value="Ta">معيد</option></select></div>' +
+          '<div class="field"><label for="n-fac">الكلية</label><select id="n-fac">' +
+          facs.map(function (f) { return '<option value="' + f.id + '">' + esc(f.nameAr) + '</option>'; }).join('') + '</select></div>' +
+          '<div class="field"><label for="n-lvl">الفرقة</label><select id="n-lvl">' +
+          (facs[0] ? facs[0].levels.map(function (l) { return '<option value="' + l.id + '">' + esc(l.nameAr) + '</option>'; }).join('') : '') +
+          '</select></div>' +
+          '<div class="notice notice-info">كلمة المرور الافتراضية للطالب: <code>' + esc(DemoData.DEFAULT_PASSWORD) +
+          '</code> وسيُطلب تغييرها أول دخول.</div>' +
+          '<p id="n-err" class="form-error" hidden></p>',
+        footer: '<button class="btn btn-ghost" type="button" data-close="1">إلغاء</button>' +
+          '<button class="btn btn-primary" type="button" id="n-save">إنشاء</button>',
+        onMount: function (m) {
+          var facSel = m.querySelector('#n-fac');
+          var lvlSel = m.querySelector('#n-lvl');
+          facSel.addEventListener('change', function () {
+            var f = facs.filter(function (x) { return String(x.id) === facSel.value; })[0];
+            lvlSel.innerHTML = (f ? f.levels : []).map(function (l) {
+              return '<option value="' + l.id + '">' + esc(l.nameAr) + '</option>';
+            }).join('');
+          });
+          m.querySelector('#n-save').addEventListener('click', function () {
+            var payload = {
+              fullName: m.querySelector('#n-name').value.trim(),
+              role: m.querySelector('#n-role').value,
+              facultyId: Number(facSel.value),
+              levelId: Number(lvlSel.value)
+            };
+            var errEl = m.querySelector('#n-err');
+            if (!payload.fullName) { errEl.textContent = 'الاسم مطلوب.'; errEl.hidden = false; return; }
+            Api.createUser(payload).then(function (res) {
+              closeModal();
+              toast('تم إنشاء الحساب: ' + (res.code || res.username || ''), 'success');
+              reload({});
+            }).catch(function (e) { errEl.textContent = e.message || 'تعذّر الإنشاء.'; errEl.hidden = false; });
+          });
+        }
+      });
+    });
+  };
+
+  VIEWS.faculties = async function (root) {
+    var facs = await Api.faculties();
+    var html = '<div class="grid-2">' + facs.map(function (f) {
+      return '<div class="card"><div class="card-head"><div><h3><span class="code-chip">' + esc(f.code) + '</span> ' + esc(f.nameAr) + '</h3>' +
+        '<div class="small muted">' + esc(f.nameEn) + ' · كود ' + esc(f.code) + '</div></div></div>' +
+        '<div class="row" style="gap:1.2rem;margin-bottom:.8rem">' +
+        '<div><div class="small muted">الطلاب</div><strong>' + nf(f.studentCount) + '</strong></div>' +
+        '<div><div class="small muted">المقررات</div><strong>' + nf(f.courseCount) + '</strong></div>' +
+        '<div><div class="small muted">الهيئة</div><strong>' + nf(f.staffCount) + '</strong></div></div>' +
+        '<div class="table-wrap"><table class="table"><thead><tr><th>الفرقة</th><th class="num">الطلاب</th><th class="num">كلمة المرور</th></tr></thead><tbody>' +
+        f.levels.map(function (l) {
+          return '<tr><td>' + esc(l.nameAr) + '</td><td class="num">' + nf(l.studentCount) + '</td>' +
+            '<td class="num"><button class="btn btn-ghost btn-sm" type="button" data-level="' + l.id + '" data-label="' +
+            esc(f.nameAr + ' · ' + l.nameAr) + '">إعادة تعيين</button></td></tr>';
+        }).join('') + '</tbody></table></div></div>';
+    }).join('') + '</div>';
+    root.innerHTML = html;
+
+    root.querySelectorAll('[data-level]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var levelId = btn.getAttribute('data-level');
+        var label = btn.getAttribute('data-label');
+        openModal({
+          title: 'إعادة تعيين كلمة مرور الفرقة',
+          body: '<div class="notice notice-warn" style="margin-bottom:.9rem">هتغيّر كلمة مرور كل طلاب <strong>' + esc(label) +
+            '</strong> (450 طالب) لكلمة واحدة، وهيُطلب منهم تغييرها أول دخول.</div>' +
+            '<div class="field"><label for="rp-pass">كلمة المرور الجديدة</label><input id="rp-pass" type="text" value="Oust@2026"></div>' +
+            '<p id="rp-err" class="form-error" hidden></p>',
+          footer: '<button class="btn btn-ghost" type="button" data-close="1">إلغاء</button>' +
+            '<button class="btn btn-primary" type="button" id="rp-save">تأكيد</button>',
+          onMount: function (m) {
+            m.querySelector('#rp-save').addEventListener('click', function () {
+              var pass = m.querySelector('#rp-pass').value;
+              var errEl = m.querySelector('#rp-err');
+              if (pass.length < 8) { errEl.textContent = 'لازم 8 حروف على الأقل.'; errEl.hidden = false; return; }
+              Api.resetLevelPassword(levelId, pass).then(function (res) {
+                closeModal();
+                toast('تم تحديث كلمة مرور ' + nf(res.updated) + ' حساب.', 'success');
+              }).catch(function (e) { errEl.textContent = e.message || 'تعذّر التحديث.'; errEl.hidden = false; });
+            });
+          }
+        });
+      });
+    });
+  };
+
+  VIEWS.chat = async function (root) {
+    var rooms = await Api.chatRooms();
+    state.rooms = rooms;
+    if (!rooms.length) { root.innerHTML = '<div class="card empty"><h3>مفيش رومات متاحة</h3></div>'; return; }
+    var activeId = state.params.id || rooms[0].id;
+    var active = rooms.filter(function (r) { return String(r.id) === String(activeId); })[0] || rooms[0];
+
+    root.innerHTML =
+      '<div class="chat-layout">' +
+        '<div class="chat-rooms"><div class="chat-rooms-head">الرومات (' + rooms.length + ')</div>' +
+        rooms.map(function (r) {
+          return '<button type="button" class="room-item' + (r.id === active.id ? ' active' : '') + '" data-room="' + r.id + '">' +
+            esc(r.name) + '<small>' + (r.lastMessage ? esc(r.lastMessage.senderName) + ': ' + esc(String(r.lastMessage.body).slice(0, 40)) : 'مفيش رسائل') + '</small></button>';
+        }).join('') + '</div>' +
+        '<div class="chat-panel">' +
+          '<div class="chat-head"><h3>' + esc(active.name) + '</h3>' +
+            '<span class="badge badge-muted">' + (active.type === 'faculty' ? 'روم كلية' : 'روم فرقة') + '</span>' +
+            '<div class="row-end"><span class="small muted" id="chat-count">—</span></div></div>' +
+          '<div class="chat-body" id="chat-body"><div class="empty small">جارٍ تحميل الرسائل…</div></div>' +
+          '<form class="chat-form" id="chat-form">' +
+            '<input type="text" id="chat-input" placeholder="اكتب رسالتك…" autocomplete="off" maxlength="1000">' +
+            '<button class="btn btn-primary" type="submit">إرسال</button>' +
+          '</form>' +
+        '</div>' +
+      '</div>';
+
+    root.querySelectorAll('[data-room]').forEach(function (b) {
+      b.addEventListener('click', function () { navigate('chat', { id: b.getAttribute('data-room') }, true); });
+    });
+
+    var body = root.querySelector('#chat-body');
+    var countEl = root.querySelector('#chat-count');
+
+    function paint(msgs) {
+      countEl.textContent = msgs.length + ' رسالة';
+      if (!msgs.length) { body.innerHTML = '<div class="empty small">مفيش رسائل. ابدأ أنت.</div>'; return; }
+      var nearBottom = body.scrollHeight - body.scrollTop - body.clientHeight < 60;
+      body.innerHTML = msgs.map(function (m) {
+        var mine = m.mine || (state.user && m.senderId === state.user.id);
+        return '<div class="msg' + (mine ? ' mine' : '') + '">' +
+          '<span class="msg-meta">' + esc(m.senderName) + ' · ' + esc(ROLE_LABEL[m.senderRole] || m.senderRole) + ' · ' + esc(fmtTime(m.sentAt)) + '</span>' +
+          '<span class="msg-body">' + esc(m.body) + '</span></div>';
+      }).join('');
+      if (nearBottom) body.scrollTop = body.scrollHeight;
+    }
+
+    function load() {
+      return Api.chatMessages(active.id).then(paint).catch(function (e) {
+        body.innerHTML = '<div class="notice notice-danger">' + esc(e.message || 'تعذّر تحميل الرسائل') + '</div>';
+      });
+    }
+
+    await load();
+    body.scrollTop = body.scrollHeight;
+
+    root.querySelector('#chat-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var input = root.querySelector('#chat-input');
+      var text = input.value.trim();
+      if (!text) return;
+      input.value = '';
+      Api.sendMessage(active.id, text).then(function () { return load(); })
+        .catch(function (err) { toast(err.message || 'تعذّر الإرسال.', 'error'); });
+    });
+
+    if (!Api.isDemo()) {
+      state.poll = setInterval(load, 6000);
+    }
+  };
+
+  VIEWS.advisor = async function (root) {
+    var user = state.user;
+    if (!state.advisor.length) {
+      state.advisor = [{
+        who: 'bot',
+        text: 'أهلاً ' + (user.fullName || '') + '\nأنا مستشارك الدراسي. اسألني عن أي موضوع في مقرراتك، أو خليني أقترح عليك مواد الترم الجاي، أو أراجع جدولك.',
+        suggestions: ['اشرحلي المكدس والطابور', 'اقترح مواد الترم الجاي', 'في تعارض في جدولي؟', 'إزاي أحسّن معدلي؟']
+      }];
+    }
+
+    root.innerHTML =
+      '<div class="advisor-layout">' +
+        '<div class="advisor-panel">' +
+          '<div class="advisor-body" id="ai-body"></div>' +
+          '<div class="advisor-chips" id="ai-chips"></div>' +
+          '<form class="advisor-form" id="ai-form">' +
+            '<input type="text" id="ai-input" placeholder="اكتب سؤالك… مثال: اشرحلي التطبيع في قواعد البيانات" autocomplete="off" maxlength="500">' +
+            '<button class="btn btn-primary" type="submit">إرسال</button>' +
+          '</form>' +
+        '</div>' +
+        '<div class="card"><div class="card-head"><h3>المستشار بيشتغل إزاي؟</h3></div>' +
+          '<p class="small muted">المستشار بيقرأ مقررات فرقتك ومحاورها، ودرجاتك، وجدولك، وبعدها يبني إجابته. شغال من غير أي مفتاح خارجي؛ ولو الأدمن ضبط مفتاح مزوّد خارجي في الباك إند بيستخدمه تلقائيًا.</p>' +
+          '<ul class="list small">' +
+            '<li>شرح المواضيع من محاور المقرر</li>' +
+            '<li>اقتراح مواد بمراعاة المتطلبات السابقة</li>' +
+            '<li>كشف تعارض الجدول واقتراح حل</li>' +
+            '<li>تحليل الدرجات وخطة مذاكرة</li>' +
+          '</ul></div>' +
+      '</div>';
+
+    var body = root.querySelector('#ai-body');
+    var chips = root.querySelector('#ai-chips');
+
+    function paint() {
+      body.innerHTML = state.advisor.map(function (m) {
+        if (m.who === 'user') return '<div class="ai-msg user">' + esc(m.text) + '</div>';
+        if (m.typing) {
+          return '<div class="ai-msg bot"><span class="typing"><i></i><i></i><i></i></span></div>';
+        }
+        var html = '<div class="ai-msg bot">' + (m.text ? fmtAi(m.text) : '');
+        if (m.bullets && m.bullets.length) {
+          html += '<ul class="ai-lines">' + m.bullets.map(function (b) { return '<li>' + fmtAi(b) + '</li>'; }).join('') + '</ul>';
+        }
+        html += '</div>';
+        return html;
+      }).join('');
+      var last = state.advisor[state.advisor.length - 1];
+      chips.innerHTML = (last && last.suggestions ? last.suggestions : []).map(function (s) {
+        return '<button type="button" class="chip-btn" data-suggest="' + esc(s) + '">' + esc(s) + '</button>';
+      }).join('');
+      chips.querySelectorAll('[data-suggest]').forEach(function (b) {
+        b.addEventListener('click', function () { send(b.getAttribute('data-suggest')); });
+      });
+      body.scrollTop = body.scrollHeight;
+    }
+
+    function send(text) {
+      var msg = String(text || '').trim();
+      if (!msg) return;
+      state.advisor.push({ who: 'user', text: msg });
+      state.advisor.push({ who: 'bot', typing: true, text: '' });
+      paint();
+      body.scrollTop = body.scrollHeight;
+      Api.askAi(msg).then(function (res) {
+        state.advisor.pop();
+        state.advisor.push({
+          who: 'bot',
+          text: res.answer || '',
+          bullets: res.bullets || [],
+          suggestions: res.suggestions || []
+        });
+        paint();
+      }).catch(function (e) {
+        state.advisor.pop();
+        state.advisor.push({ who: 'bot', text: 'حصل خطأ: ' + (e.message || 'تعذّر الاتصال.'), bullets: [] });
+        paint();
+      });
+    }
+
+    paint();
+    root.querySelector('#ai-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var input = root.querySelector('#ai-input');
+      var v = input.value;
+      input.value = '';
+      send(v);
+    });
+  };
+
+
+  /* -------------------------- هياكل البيانات (Benchmark) -------------------------- */
+
+  function benchmarkRecords() {
+    var db = DemoData.get();
+    return db.students.map(function (s) { return { code: s.code, gpa: s.gpa }; });
+  }
+
+  function resultTable(headers, rows) {
+    return '<div class="table-wrap"><table class="table"><thead><tr>' +
+      headers.map(function (h) { return '<th>' + esc(h) + '</th>'; }).join('') +
+      '</tr></thead><tbody>' + rows + '</tbody></table></div>';
+  }
+
+  function ms(value) {
+    if (value === null || value === undefined) return '—';
+    return (value < 1 ? value.toFixed(3) : value.toFixed(2)) + ' ms';
+  }
+
+  VIEWS.structures = async function (root) {
+    var isApi = !Api.isDemo();
+    var sourceLabel = isApi
+      ? '<span class="badge badge-green">أرقام من الـAPI — كود C#</span>'
+      : '<span class="badge badge-amber">أرقام من المتصفح — JS (الـAPI مش متاح)</span>';
+
+    root.innerHTML =
+      '<div class="card" style="margin-bottom:1rem"><div class="card-head"><div>' +
+        '<h3>قياس فعلي على بيانات النظام</h3>' +
+        '<p class="card-sub" style="margin:.2rem 0 0">كل تجربة بتشتغل على 7200 حساب حقيقي وبتطبع الزمن بالمللي ثانية وعدد المقارنات. ' +
+        'النسخة الأساسية في الباك إند: <code>backend/src/Oust.Api/DataStructures</code>.</p>' +
+      '</div><div class="row-end">' + sourceLabel + '</div></div>' +
+      '<div class="notice notice-info">التعقيد النظري في <code>docs/complexity.md</code>. الفرق بين الأرقام هنا وبين النظرية هو بالظبط اللي بيتسأل عليه في المناقشة.</div>' +
+      '</div>' +
+
+      '<div class="stack">' +
+
+        '<div class="card" id="exp-search"><div class="card-head"><div>' +
+          '<h3>١. البحث في 7200 حساب</h3>' +
+          '<p class="card-sub" style="margin:.2rem 0 0">Linear O(n) ضد Binary O(log n) ضد Hash Table O(1) متوسط — البحث عن آخر كود (أسوأ حالة للخطي).</p>' +
+        '</div><div class="row-end"><button class="btn btn-primary btn-sm" data-run="search" type="button">شغّل التجربة</button></div></div>' +
+        '<div class="js-result"><div class="empty small">لسه ما اشتغلتش.</div></div></div>' +
+
+        '<div class="card" id="exp-insert"><div class="card-head"><div>' +
+          '<h3>٢. إدخال 1000 عنصر</h3>' +
+          '<p class="card-sub" style="margin:.2rem 0 0">إدخال في منتصف مصفوفة (إزاحة O(n) لكل إدخال) ضد الإضافة في أول قائمة مترابطة (O(1)).</p>' +
+        '</div><div class="row-end"><button class="btn btn-primary btn-sm" data-run="insert" type="button">شغّل التجربة</button></div></div>' +
+        '<div class="js-result"><div class="empty small">لسه ما اشتغلتش.</div></div></div>' +
+
+        '<div class="card" id="exp-sort"><div class="card-head"><div>' +
+          '<h3>٣. ترتيب 7200 سجل</h3>' +
+          '<p class="card-sub" style="margin:.2rem 0 0">Bubble O(n²) ضد Merge O(n log n) ضد Quick متوسط O(n log n) — على المعدل التراكمي.</p>' +
+        '</div><div class="row-end"><button class="btn btn-primary btn-sm" data-run="sort" type="button">شغّل التجربة</button></div></div>' +
+        '<div class="js-result"><div class="empty small">لسه ما اشتغلتش.</div></div></div>' +
+
+      '</div>';
+
+    var records = null;
+
+    async function runSearch() {
+      var data = isApi ? await Api.benchmark('search') : Structures.runSearch(records || (records = benchmarkRecords()));
+      var rows = data.results.map(function (r) {
+        return '<tr><td>' + esc(r.algorithm) + '</td><td class="mono small">' + esc(r.complexity) + '</td>' +
+          '<td class="num">' + nf(r.comparisons) + '</td><td class="num">' + ms(r.elapsedMs) + '</td></tr>';
+      }).join('');
+      return resultTable(['الخوارزمية', 'التعقيد', 'عدد المقارنات', 'الزمن'], rows) +
+        '<p class="small muted" style="margin-top:.6rem">n = ' + nf(data.n) + ' — الهدف: <code>' + esc(data.target) + '</code>' +
+        (data.hashTable ? ' · خلايا الهاش: ' + nf(data.hashTable.buckets) + ' · معامل التحميل: ' + data.hashTable.loadFactor +
+          ' · عدد إعادة التجزئة: ' + data.hashTable.rehashCount : '') + '</p>';
+    }
+
+    async function runInsert() {
+      var data = isApi ? await Api.benchmark('insert', { count: 1000 }) : Structures.runInsert(1000);
+      var rows = data.results.map(function (r) {
+        return '<tr><td>' + esc(r.structure) + '</td><td class="mono small">' + esc(r.complexity) + '</td>' +
+          '<td class="num">' + nf(r.operations || data.n) + '</td><td class="num">' + ms(r.elapsedMs) + '</td></tr>';
+      }).join('');
+      return resultTable(['البنية والعملية', 'التعقيد', 'عدد العمليات', 'الزمن'], rows) +
+        (data.speedup ? '<p class="small muted" style="margin-top:.6rem">القائمة المترابطة أسرع ' + Number(data.speedup).toFixed(1) + '× — لأن الإدخال في الأول O(1) مش O(n).</p>' : '');
+    }
+
+    async function runSort() {
+      var data = isApi ? await Api.benchmark('sort', { count: 7200 }) : Structures.runSort(records || (records = benchmarkRecords()));
+      var rows = data.results.map(function (r) {
+        return '<tr><td>' + esc(r.algorithm) + '</td><td class="num">' + nf(r.n) + '</td>' +
+          '<td class="num">' + nf(r.comparisons) + '</td><td class="num">' + nf(r.swaps) + '</td>' +
+          '<td class="num">' + ms(r.elapsedMs) + '</td></tr>';
+      }).join('');
+      return resultTable(['الخوارزمية', 'n', 'المقارنات', 'التبديلات', 'الزمن'], rows);
+    }
+
+    var runners = { search: runSearch, insert: runInsert, sort: runSort };
+
+    root.querySelectorAll('[data-run]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        var kind = button.getAttribute('data-run');
+        var card = root.querySelector('#exp-' + kind + ' .js-result');
+        button.disabled = true;
+        var original = button.textContent;
+        button.textContent = 'جارٍ القياس…';
+        card.innerHTML = '<div class="skeleton" style="width:60%"></div><div class="skeleton" style="margin-top:.5rem;width:40%"></div>';
+        Promise.resolve()
+          .then(function () { return runners[kind](); })
+          .then(function (html) { card.innerHTML = html; })
+          .catch(function (error) {
+            card.innerHTML = '<div class="notice notice-danger">تعذّر تشغيل التجربة: ' + esc(error.message || error) + '</div>';
+          })
+          .then(function () { button.disabled = false; button.textContent = original; });
+      });
+    });
+  };
+
+  VIEWS.profile = async function (root) {
+    var u = state.user;
+    root.innerHTML =
+      '<div class="grid-2">' +
+        '<div class="card"><div class="card-head"><h3>بياناتي</h3></div>' +
+          '<dl class="kv">' +
+            '<dt>الاسم</dt><dd>' + esc(u.fullName) + '</dd>' +
+            '<dt>الكود</dt><dd class="mono">' + esc(u.code || u.username) + '</dd>' +
+            '<dt>الدور</dt><dd>' + esc(ROLE_LABEL[u.role] || u.role) + '</dd>' +
+            '<dt>الكلية</dt><dd>' + esc(u.facultyName || '—') + '</dd>' +
+            '<dt>الفرقة</dt><dd>' + esc(u.levelName || '—') + '</dd>' +
+            '<dt>البريد</dt><dd class="small">' + esc(u.email || '—') + '</dd>' +
+          '</dl>' +
+          '<div class="notice notice-info" style="margin-top:1rem">وضع التشغيل الحالي: <strong>' +
+            (Api.isDemo() ? 'بيانات تجريبية محلية' : 'متصل بخادم ' + esc(Api.base)) + '</strong></div>' +
+        '</div>' +
+        '<div class="card"><div class="card-head"><h3>كلمة المرور</h3></div>' +
+          '<p class="small muted">كلمة المرور الموحّدة للفرقة معروفة لأكتر من طالب، فغيّرها لكلمة خاصة بيك.</p>' +
+          '<button class="btn btn-primary" type="button" id="btn-change-pw">تغيير كلمة المرور</button>' +
+        '</div>' +
+      '</div>';
+    root.querySelector('#btn-change-pw').addEventListener('click', function () { promptPasswordChange(false); });
+  };
+
+  /* ------------------------------ التشغيل ------------------------------ */
+
+  function wireLogin() {
+    document.getElementById('login-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var u = document.getElementById('login-username').value;
+      var p = document.getElementById('login-password').value;
+      if (!u || !p) { showLoginError('اكتب الرقم الجامعي وكلمة المرور.'); return; }
+      doLogin(u, p);
+    });
+
+    document.querySelectorAll('[data-fill]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        document.getElementById('login-username').value = b.getAttribute('data-fill');
+        document.getElementById('login-password').value = b.getAttribute('data-pass');
+        showLoginError('');
+      });
+    });
+
+    document.getElementById('btn-settings').addEventListener('click', function () {
+      var p = document.getElementById('settings-panel');
+      p.hidden = !p.hidden;
+    });
+
+    document.getElementById('btn-save-settings').addEventListener('click', function () {
+      Api.setConfig({
+        base: document.getElementById('api-base').value.trim() || 'http://localhost:5080',
+        mode: document.getElementById('mode-select').value
+      });
+      document.getElementById('settings-panel').hidden = true;
+      Api.init().then(function (mode) {
+        setModeBadge(mode);
+        document.getElementById('demo-hint').hidden = mode === 'api';
+        toast(mode === 'api' ? 'متصل بالخادم.' : 'تم التحويل لوضع البيانات التجريبية.');
+      });
+    });
+  }
+
+  function wireShell() {
+    document.getElementById('btn-logout').addEventListener('click', logout);
+    document.getElementById('btn-menu').addEventListener('click', function () {
+      document.getElementById('sidebar').classList.toggle('open');
+    });
+    window.addEventListener('hashchange', function () {
+      if (!state.user) return;
+      var hash = (location.hash || '').replace(/^#\/?/, '');
+      var parts = hash.split('/');
+      var view = parts[0] || 'dashboard';
+      var params = {};
+      if (parts[1]) {
+        if (view === 'chat') params.id = parts[1];
+        else if (view === 'grades') params.sectionId = parts[1];
+      }
+      if (state.view === view && view === 'grades' && params.sectionId) {
+        render(view, { sectionId: params.sectionId });
+        return;
+      }
+      render(view, params);
+    });
+  }
+
+  /* دخول سريع للعرض التجريبي: ?demo=CS-1-0001&view=grades (بيشتغل في وضع الديمو فقط) */
+  function demoAutoLogin() {
+    if (!Api.isDemo()) return null;
+    var params = new URLSearchParams(location.search);
+    var code = params.get('demo');
+    if (!code) return null;
+    var pass = /^admin$/i.test(code) ? 'Admin@2026'
+      : /^DR-/i.test(code) ? 'Doctor@2026'
+      : /^TA-/i.test(code) ? 'Ta@2026'
+      : DemoData.tempPasswordFor(code);
+    return { code: code, pass: pass, view: params.get('view') };
+  }
+
+  function init() {
+    modalRoot = document.getElementById('modal-root');
+    var cfg = Api.config;
+    document.getElementById('api-base').value = cfg.base;
+    document.getElementById('mode-select').value = cfg.mode;
+    wireLogin();
+    wireShell();
+
+    /* ?api=http://localhost:5080 — ربط سريع بخادم من الرابط */
+    var apiParam = new URLSearchParams(location.search).get('api');
+    if (apiParam) Api.setConfig({ base: apiParam, mode: 'api' });
+
+    Api.init().then(function (mode) {
+      setModeBadge(mode);
+      document.getElementById('demo-hint').hidden = mode === 'api';
+      return Api.restore();
+    }).then(function (user) {
+      if (user) { enterApp(user); return; }
+      var auto = demoAutoLogin();
+      if (auto) {
+        return Api.login(auto.code, auto.pass).then(function (res) {
+          enterApp(res.user);
+          if (auto.view) navigate(auto.view, {}, true);
+        }).catch(function () { /* تجاهل: المستخدم يدخل يدوي */ });
+      }
+    }).catch(function () {
+      setModeBadge('demo');
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+
+  global.App = { navigate: navigate, toast: toast };
+})(window);

@@ -1,0 +1,165 @@
+using System.Text;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.Tokens;
+using Oust.Api.Data;
+using Oust.Api.Hubs;
+using Oust.Api.Services;
+
+var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddControllers();
+builder.Services.AddSignalR();
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen();
+builder.Services.AddHttpClient();
+
+var connectionString = builder.Configuration.GetConnectionString("Default")
+    ?? "Server=(localdb)\\MSSQLLocalDB;Database=OustUniversity;Trusted_Connection=True;MultipleActiveResultSets=true;TrustServerCertificate=True";
+
+builder.Services.AddDbContext<AppDbContext>(options => options.UseSqlServer(connectionString));
+
+// ------------------------------- المصادقة والتوكن -------------------------------
+var jwtSection = builder.Configuration.GetSection("Jwt");
+var jwtOptions = new JwtOptions
+{
+    Key = jwtSection["Key"] ?? "OUST-dev-signing-key-change-before-production-1234567890",
+    Issuer = jwtSection["Issuer"] ?? "oust-api",
+    Audience = jwtSection["Audience"] ?? "oust-client",
+    ExpiryHours = int.TryParse(jwtSection["ExpiryHours"], out var hours) ? hours : 12
+};
+
+builder.Services.AddSingleton(jwtOptions);
+builder.Services.AddSingleton<PasswordService>();
+builder.Services.AddScoped<TokenService>();
+
+// ------------------------------- المستشار الذكي -------------------------------
+builder.Services.AddScoped<RuleBasedAdvisorService>();
+builder.Services.AddScoped<ExternalAiAdvisorService>();
+builder.Services.AddScoped<AiAdvisorRouter>();
+builder.Services.AddScoped<IAiAdvisorService, RuleBasedAdvisorService>();
+
+// ------- خدمات مبنية على بنيات البيانات المكتوبة بأيدينا (DataStructures) -------
+builder.Services.AddSingleton<ChatHistoryCache>();
+builder.Services.AddSingleton<GradeUndoService>();
+builder.Services.AddSingleton<AdvisorRequestQueue>();
+builder.Services.AddSingleton<SectionWaitingList>();
+builder.Services.AddSingleton<SessionDirectory>();
+builder.Services.AddSingleton<MetricsService>();
+builder.Services.AddHostedService<AdvisorQueueWorker>();
+
+builder.Services
+    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidateAudience = true,
+            ValidateLifetime = true,
+            ValidateIssuerSigningKey = true,
+            ValidIssuer = jwtOptions.Issuer,
+            ValidAudience = jwtOptions.Audience,
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtOptions.Key)),
+            ClockSkew = TimeSpan.FromMinutes(2)
+        };
+
+        // SignalR بيبعت التوكن في query string لأن الـWebSocket مش بيسمح بـheaders.
+        options.Events = new JwtBearerEvents
+        {
+            OnMessageReceived = context =>
+            {
+                var accessToken = context.Request.Query["access_token"];
+                if (!string.IsNullOrEmpty(accessToken) &&
+                    context.HttpContext.Request.Path.StartsWithSegments("/hubs/chat"))
+                {
+                    context.Token = accessToken;
+                }
+                return Task.CompletedTask;
+            }
+        };
+    });
+
+builder.Services.AddAuthorization();
+
+// ------------------------------- CORS للواجهة -------------------------------
+var allowedOrigins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? Array.Empty<string>();
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("web", policy =>
+    {
+        if (allowedOrigins.Length > 0)
+        {
+            policy.WithOrigins(allowedOrigins).AllowAnyHeader().AllowAnyMethod().AllowCredentials();
+        }
+        else
+        {
+            policy.AllowAnyOrigin().AllowAnyHeader().AllowAnyMethod();
+        }
+    });
+});
+
+var app = builder.Build();
+
+// ------------------------------- تهيئة قاعدة البيانات -------------------------------
+using (var scope = app.Services.CreateScope())
+{
+    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    var passwords = scope.ServiceProvider.GetRequiredService<PasswordService>();
+    var logger = scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("Startup");
+
+    if (app.Configuration.GetValue("Database:EnsureCreated", true))
+    {
+        await db.Database.EnsureCreatedAsync();
+    }
+
+    if (app.Configuration.GetValue("Database:Seed", true))
+    {
+        await DbSeeder.SeedAsync(db, passwords, app.Configuration, logger);
+    }
+}
+
+app.UseSwagger();
+app.UseSwaggerUI();
+app.UseCors("web");
+app.UseAuthentication();
+app.UseAuthorization();
+
+// ------- KPIs: بنقيس كل طلب (زمن الاستجابة + الكود) وبنعرضها في /metrics -------
+app.Use(async (context, next) =>
+{
+    var metrics = context.RequestServices.GetRequiredService<MetricsService>();
+    var watch = System.Diagnostics.Stopwatch.StartNew();
+    await next();
+    watch.Stop();
+    metrics.Record(context.Request.Path.Value ?? "/", watch.Elapsed.TotalMilliseconds, context.Response.StatusCode);
+});
+
+app.MapControllers();
+app.MapHub<ChatHub>("/hubs/chat");
+app.MapGet("/api/health", (AiAdvisorRouter ai, AppDbContext db) => Results.Ok(new
+{
+    status = "ok",
+    service = "oust-api",
+    aiProvider = ai.ActiveProvider,
+    database = db.Database.CanConnect() ? "up" : "down",
+    time = DateTime.UtcNow
+}));
+
+// ------- /metrics: مؤشرات الأداء (KPIs) — عدد الطلبات، زمن الاستجابة، معدل الأخطاء -------
+app.MapGet("/metrics", (MetricsService metrics, SessionDirectory sessions, ChatHistoryCache chatCache, AdvisorRequestQueue queue) => Results.Ok(new
+{
+    service = "oust-api",
+    http = metrics.Snapshot(),
+    sessions = new
+    {
+        active = sessions.Count,
+        buckets = sessions.BucketCount,
+        loadFactor = Math.Round(sessions.LoadFactor, 3),
+        rehashCount = sessions.RehashCount
+    },
+    chatCache = new { rooms = chatCache.RoomCount, capacityPerRoom = ChatHistoryCache.CapacityPerRoom },
+    advisorQueue = new { capacity = queue.Capacity, pending = queue.Pending, processed = queue.Processed }
+}));
+
+app.Run();

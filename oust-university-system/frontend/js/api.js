@@ -1,0 +1,644 @@
+/* ==========================================================================
+   api.js — طبقة البيانات
+   وضعين: 'api' (بيكلّم ASP.NET Core backend) و 'demo' (بيانات محلية مولّدة).
+   نفس التوقيع لكل الميثودز، فالواجهة مش بتفرق بينهم.
+   ========================================================================== */
+(function (global) {
+  'use strict';
+
+  var CONFIG_KEY = 'oust.config';
+  var TOKEN_KEY = 'oust.token';
+
+  function loadConfig() {
+    try {
+      var raw = JSON.parse(localStorage.getItem(CONFIG_KEY) || '{}');
+      return {
+        base: raw.base || 'http://localhost:5080',
+        mode: raw.mode || 'auto'
+      };
+    } catch (e) {
+      return { base: 'http://localhost:5080', mode: 'auto' };
+    }
+  }
+
+  var config = loadConfig();
+  var token = null;
+  try { token = localStorage.getItem(TOKEN_KEY); } catch (e) { token = null; }
+  var currentUser = null;
+
+  /* ------------------------------ أدوات ------------------------------ */
+
+  function delay(value, ms) {
+    return new Promise(function (resolve) { setTimeout(function () { resolve(value); }, ms || 120); });
+  }
+
+  function fail(message, status) {
+    var err = new Error(message);
+    err.status = status || 400;
+    return err;
+  }
+
+  function computeTotal(components, scoreOf) {
+    var total = 0, max = 0;
+    (components || []).forEach(function (c) {
+      var sc = scoreOf(c);
+      if (sc !== null && sc !== undefined && sc !== '') {
+        total += (Number(sc) / Number(c.maxScore || 100)) * Number(c.weight || 0);
+      }
+      max += Number(c.weight || 0);
+    });
+    var percent = max ? (total / max) * 100 : 0;
+    var gp = global.DemoData ? global.DemoData.gradePoint(percent) : { letter: '-', points: 0 };
+    return {
+      total: Math.round(total * 100) / 100,
+      percent: Math.round(percent * 10) / 10,
+      letter: gp.letter,
+      points: gp.points
+    };
+  }
+
+  /* --------------------------- نداءات HTTP --------------------------- */
+
+  function request(path, options) {
+    options = options || {};
+    var headers = { 'Content-Type': 'application/json' };
+    if (token) headers.Authorization = 'Bearer ' + token;
+    var url = config.base.replace(/\/$/, '') + path;
+    return fetch(url, {
+      method: options.method || 'GET',
+      headers: headers,
+      body: options.body ? JSON.stringify(options.body) : undefined,
+      cache: 'no-store'
+    }).then(function (res) {
+      var ct = res.headers.get('content-type') || '';
+      var parse = ct.indexOf('application/json') >= 0 ? res.json() : res.text();
+      return parse.then(function (payload) {
+        if (!res.ok) {
+          var msg = (payload && (payload.message || payload.title || payload.error)) || ('HTTP ' + res.status);
+          throw fail(msg, res.status);
+        }
+        return payload;
+      });
+    });
+  }
+
+  /* ----------------------------- الديمو ----------------------------- */
+
+  var Demo = {
+    db: function () { return global.DemoData.get(); },
+
+    login: function (username, password) {
+      var db = Demo.db();
+      var uname = String(username || '').trim().toLowerCase();
+      var user = null;
+      for (var i = 0; i < db.users.length; i++) {
+        if (String(db.users[i].username).toLowerCase() === uname) { user = db.users[i]; break; }
+      }
+      if (!user) return Promise.reject(fail('الرقم الجامعي أو كلمة المرور غير صحيحة.', 401));
+      if (String(user.password) !== String(password)) {
+        return Promise.reject(fail('الرقم الجامعي أو كلمة المرور غير صحيحة.', 401));
+      }
+      if (user.active === false) return Promise.reject(fail('الحساب موقوف. راجع شؤون الطلاب.', 403));
+      currentUser = user;
+      token = 'demo.' + user.id + '.' + Date.now();
+      return delay({ token: token, user: publicUser(user) });
+    },
+
+    me: function () {
+      if (!currentUser) return Promise.reject(fail('انتهت الجلسة.', 401));
+      return delay(publicUser(currentUser));
+    },
+
+    changePassword: function (current, next) {
+      if (!currentUser) return Promise.reject(fail('انتهت الجلسة.', 401));
+      if (String(currentUser.password) !== String(current)) {
+        return Promise.reject(fail('كلمة المرور الحالية غير صحيحة.', 400));
+      }
+      if (String(next || '').length < 8) return Promise.reject(fail('كلمة المرور الجديدة لازم 8 حروف على الأقل.', 400));
+      currentUser.password = next;
+      currentUser.mustChangePassword = false;
+      return delay({ ok: true });
+    },
+
+    dashboard: function () {
+      var db = Demo.db(), u = currentUser;
+      if (!u) return Promise.reject(fail('انتهت الجلسة.', 401));
+      var stats = [], cards = [];
+
+      if (u.role === 'Student') {
+        var mine = demoStudentSummary(u.id);
+        stats = [
+          { label: 'المقررات المسجّلة', value: mine.items.length, foot: 'الترم الحالي ' + db.semester },
+          { label: 'الساعات المعتمدة', value: mine.creditHours, foot: 'الحد الأقصى 18 ساعة' },
+          { label: 'المتوسط الحالي', value: mine.average.toFixed(1) + '%', foot: 'تقدير ' + mine.letter },
+          { label: 'المعدل التراكمي', value: (u.gpa || 0).toFixed(2), foot: 'من 4.00' }
+        ];
+        cards.push({
+          title: 'أقرب محاضرة',
+          type: 'schedule',
+          items: mine.sections.slice(0, 3).map(function (s) {
+            return { title: s.courseCode + ' — ' + s.courseName, meta: s.day + ' ' + s.startTime + '-' + s.endTime + ' · ' + s.room };
+          })
+        });
+        cards.push({
+          title: 'ملاحظات',
+          type: 'notice',
+          text: 'المستشار الذكي جاهز يساعدك في شرح أي موضوع أو اختيار مواد الترم الجاي.'
+        });
+      } else if (u.role === 'Doctor' || u.role === 'Ta') {
+        var mySections = db.sections.filter(function (s) {
+          return u.role === 'Doctor' ? s.doctorId === u.id : s.taId === u.id;
+        });
+        var studentIds = {};
+        mySections.forEach(function (s) {
+          db.enrollments.forEach(function (e) { if (e.sectionId === s.id) studentIds[e.studentId] = 1; });
+        });
+        stats = [
+          { label: 'السكاشن المسندة', value: mySections.length, foot: u.role === 'Doctor' ? 'دكتور المادة' : 'معيد السكشن' },
+          { label: 'عدد الطلاب', value: Object.keys(studentIds).length, foot: 'في كل سكاشنك' },
+          { label: 'المقررات', value: uniq(mySections.map(function (s) { return s.courseId; })).length, foot: 'مقررات الترم' },
+          { label: 'رومات الكلية', value: db.rooms.filter(function (r) { return r.facultyId === u.facultyId; }).length, foot: 'متاحة للمحادثة' }
+        ];
+        cards.push({
+          title: 'سكاشنك',
+          type: 'schedule',
+          items: mySections.slice(0, 5).map(function (s) {
+            return { title: s.courseCode + ' — سكشن ' + (s.id % 2 === 0 ? 2 : 1), meta: s.day + ' ' + s.startTime + '-' + s.endTime + ' · ' + s.room };
+          })
+        });
+      } else {
+        stats = [
+          { label: 'الكليات', value: db.faculties.length, foot: 'هندسة · حاسبات · أعمال · صيدلة' },
+          { label: 'الطلاب', value: db.students.length, foot: '450 طالب لكل فرقة' },
+          { label: 'المقررات', value: db.courses.length, foot: '4 فرق × 4 كليات' },
+          { label: 'أعضاء هيئة التدريس', value: db.staff.length, foot: 'دكاترة ومعيدين' }
+        ];
+        cards.push({
+          title: 'توزيع الطلاب على الكليات',
+          type: 'bars',
+          items: db.faculties.map(function (f) {
+            return { label: f.nameAr, value: f.studentCount, percent: Math.round(f.studentCount / db.students.length * 100) };
+          })
+        });
+      }
+      return delay({ stats: stats, cards: cards, semester: db.semester });
+    },
+
+    courses: function () {
+      var db = Demo.db(), u = currentUser;
+      if (!u) return Promise.reject(fail('انتهت الجلسة.', 401));
+      var list = db.courses.slice();
+      if (u.role === 'Student') list = list.filter(function (c) { return c.facultyId === u.facultyId; });
+      else if (u.role === 'Doctor' || u.role === 'Ta') list = list.filter(function (c) { return c.facultyId === u.facultyId; });
+      return delay(list.map(function (c) {
+        var secs = db.sections.filter(function (s) { return s.courseId === c.id; });
+        return {
+          id: c.id, code: c.code, nameAr: c.nameAr, creditHours: c.creditHours,
+          levelNumber: c.levelNumber, facultyId: c.facultyId, description: c.description,
+          topics: c.topics, prerequisiteCode: c.prerequisiteCode,
+          components: c.components, sections: secs.length
+        };
+      }));
+    },
+
+    myCourses: function () {
+      var db = Demo.db(), u = currentUser;
+      var mine = demoStudentSummary(u.id);
+      return delay(mine.items);
+    },
+
+    schedule: function () {
+      var db = Demo.db(), u = currentUser;
+      if (u.role === 'Student') return delay(demoStudentSummary(u.id).sections);
+      var secs = db.sections.filter(function (s) {
+        return u.role === 'Doctor' ? s.doctorId === u.id : (u.role === 'Ta' ? s.taId === u.id : true);
+      });
+      if (u.role === 'Admin') {
+        secs = db.sections.filter(function (s) { return s.facultyId === u.facultyId; });
+      }
+      return delay(secs);
+    },
+
+    grades: function () {
+      var u = currentUser;
+      return delay(demoStudentSummary(u.id).items);
+    },
+
+    roster: function (sectionId) {
+      var db = Demo.db();
+      var sec = null;
+      db.sections.forEach(function (s) { if (String(s.id) === String(sectionId)) sec = s; });
+      if (!sec) return Promise.reject(fail('السكشن غير موجود.', 404));
+      var course = null;
+      db.courses.forEach(function (c) { if (c.id === sec.courseId) course = c; });
+      var rows = db.enrollments.filter(function (e) { return e.sectionId === sec.id; }).map(function (e) {
+        var stu = null;
+        db.students.forEach(function (s) { if (s.id === e.studentId) stu = s; });
+        var comps = (course ? course.components : []).map(function (c) {
+          var score = global.DemoData.scoreFor(e.studentId, c.id, c.maxScore);
+          return { id: c.id, name: c.name, weight: c.weight, maxScore: c.maxScore, score: score };
+        });
+        var sum = computeTotal(comps, function (c) { return c.score; });
+        return {
+          enrollmentId: e.id, studentId: e.studentId, code: e.studentCode,
+          fullName: stu ? stu.fullName : '—', components: comps,
+          total: sum.total, percent: sum.percent, letter: sum.letter
+        };
+      });
+      return delay({ section: sec, course: course, rows: rows });
+    },
+
+    saveGrade: function (enrollmentId, componentId, score) {
+      var db = Demo.db();
+      var enroll = null;
+      db.enrollments.forEach(function (e) { if (e.id === Number(enrollmentId)) enroll = e; });
+      if (!enroll) return Promise.reject(fail('التسجيل غير موجود.', 404));
+      global.DemoData.setScore(enroll.studentId, Number(componentId), score);
+      return delay({ ok: true });
+    },
+
+    students: function (query) {
+      var db = Demo.db();
+      query = query || {};
+      var list = db.students.slice();
+      if (query.facultyId) list = list.filter(function (s) { return s.facultyId === Number(query.facultyId); });
+      if (query.levelId) list = list.filter(function (s) { return s.levelId === Number(query.levelId); });
+      if (query.q) {
+        var q = String(query.q).trim().toLowerCase();
+        list = list.filter(function (s) {
+          return s.code.toLowerCase().indexOf(q) >= 0 || s.fullName.toLowerCase().indexOf(q) >= 0;
+        });
+      }
+      var total = list.length;
+      var page = Number(query.page || 1), size = Number(query.pageSize || 25);
+      var slice = list.slice((page - 1) * size, page * size);
+      return delay({
+        total: total, page: page, pageSize: size,
+        rows: slice.map(function (s) {
+          var fac = null;
+          db.faculties.forEach(function (f) { if (f.id === s.facultyId) fac = f; });
+          return {
+            id: s.id, code: s.code, fullName: s.fullName, role: s.role,
+            facultyId: s.facultyId, facultyName: fac ? fac.nameAr : '—',
+            levelId: s.levelId, levelNumber: s.levelNumber, active: s.active, gpa: s.gpa
+          };
+        })
+      });
+    },
+
+    faculties: function () {
+      var db = Demo.db();
+      return delay(db.faculties.map(function (f) {
+        return {
+          id: f.id, code: f.code, nameAr: f.nameAr, nameEn: f.nameEn, icon: f.icon,
+          studentCount: f.studentCount, courseCount: f.courseCount, staffCount: f.staffCount,
+          levels: f.levels.map(function (l) {
+            return { id: l.id, number: l.number, nameAr: l.nameAr, studentCount: l.studentCount };
+          })
+        };
+      }));
+    },
+
+    chatRooms: function () {
+      var db = Demo.db(), u = currentUser;
+      var rooms = db.rooms.slice();
+      if (u.role === 'Student') {
+        rooms = rooms.filter(function (r) {
+          return r.facultyId === u.facultyId && (r.type === 'faculty' || r.levelId === u.levelId);
+        });
+      } else if (u.role !== 'Admin') {
+        rooms = rooms.filter(function (r) { return r.facultyId === u.facultyId; });
+      }
+      return delay(rooms.map(function (r) {
+        var msgs = db.messages.filter(function (m) { return m.roomId === r.id; });
+        var last = msgs.length ? msgs[msgs.length - 1] : null;
+        return {
+          id: r.id, name: r.name, type: r.type, description: r.description,
+          messageCount: msgs.length,
+          lastMessage: last ? { body: last.body, senderName: last.senderName, sentAt: last.sentAt } : null
+        };
+      }));
+    },
+
+    chatMessages: function (roomId) {
+      var db = Demo.db();
+      var msgs = db.messages.filter(function (m) { return String(m.roomId) === String(roomId); });
+      return delay(msgs.map(function (m) {
+        return {
+          id: m.id, roomId: m.roomId, senderId: m.senderId, senderName: m.senderName,
+          senderRole: m.senderRole, body: m.body, sentAt: m.sentAt,
+          mine: currentUser && m.senderId === currentUser.id
+        };
+      }), 80);
+    },
+
+    sendMessage: function (roomId, body) {
+      var db = Demo.db(), u = currentUser;
+      var msg = {
+        id: db.messages.length + 1, roomId: Number(roomId), senderId: u.id,
+        senderName: u.fullName, senderRole: u.role, body: body,
+        sentAt: new Date().toISOString().slice(0, 19)
+      };
+      db.messages.push(msg);
+      return delay({
+        id: msg.id, roomId: msg.roomId, senderId: msg.senderId, senderName: msg.senderName,
+        senderRole: msg.senderRole, body: msg.body, sentAt: msg.sentAt, mine: true
+      }, 60);
+    },
+
+    benchmark: function (kind, query) {
+      if (this.mode !== 'api') return Promise.reject(new Error('demo mode'));
+      var qs = query ? '?' + Object.keys(query).map(function (k) { return k + '=' + encodeURIComponent(query[k]); }).join('&') : '';
+      return request('/api/benchmarks/' + kind + qs);
+    },
+    structures: function (kind) {
+      if (this.mode !== 'api') return Promise.reject(new Error('demo mode'));
+      return request('/api/structures/' + kind);
+    },
+    askAi: function (message) {
+      var db = Demo.db(), u = currentUser;
+      var ctx = demoAdvisorContext(u);
+      ctx.message = message;
+      var res = global.Advisor.ask(ctx);
+      return delay(res, 320);
+    },
+
+    createUser: function (payload) {
+      var db = Demo.db();
+      var fac = null;
+      db.faculties.forEach(function (f) { if (f.id === Number(payload.facultyId)) fac = f; });
+      var lvl = null;
+      db.levels.forEach(function (l) { if (l.id === Number(payload.levelId)) lvl = l; });
+      if (!fac) return Promise.reject(fail('الكلية مطلوبة.', 400));
+      var code = payload.code || (fac.code + '-' + (lvl ? lvl.number : 1) + '-' + String(db.students.length + 1).padStart(4, '0'));
+      var user = {
+        id: db.users.length + 1, username: code, code: code, fullName: payload.fullName,
+        role: payload.role || 'Student', facultyId: fac.id, levelId: lvl ? lvl.id : null,
+        levelNumber: lvl ? lvl.number : null, password: global.DemoData.tempPasswordFor(code),
+        mustChangePassword: true, active: true, gpa: 0
+      };
+      db.users.push(user);
+      if (user.role === 'Student') db.students.push(user);
+      return delay({ id: user.id, code: code, fullName: user.fullName }, 80);
+    },
+
+    deleteUser: function (id) {
+      var db = Demo.db();
+      var idx = -1;
+      db.users.forEach(function (u, i) { if (u.id === Number(id)) idx = i; });
+      if (idx < 0) return Promise.reject(fail('المستخدم غير موجود.', 404));
+      if (db.users[idx].role === 'Admin') return Promise.reject(fail('لا يمكن حذف حساب الإدارة.', 400));
+      db.users.splice(idx, 1);
+      db.students = db.students.filter(function (s) { return s.id !== Number(id); });
+      return delay({ ok: true });
+    },
+
+    resetLevelPassword: function (levelId, newPassword) {
+      var db = Demo.db();
+      var count = 0;
+      db.users.forEach(function (u) {
+        if (u.role === 'Student' && u.levelId === Number(levelId)) {
+          // إعادة تعيين لكلمة مرور مؤقتة خاصة بكل طالب (مش موحّدة)
+          u.password = global.DemoData.tempPasswordFor(u.code);
+          u.mustChangePassword = true;
+          count++;
+        }
+      });
+      return delay({ updated: count });
+    },
+
+    overview: function () {
+      var db = Demo.db();
+      return delay({
+        faculties: db.faculties.length,
+        levels: db.levels.length,
+        students: db.students.length,
+        staff: db.staff.length,
+        courses: db.courses.length,
+        sections: db.sections.length,
+        enrollments: db.enrollments.length,
+        rooms: db.rooms.length,
+        messages: db.messages.length
+      });
+    }
+  };
+
+  /* ------------------------- مساعدات الديمو ------------------------- */
+
+  function uniq(arr) {
+    var seen = {}, out = [];
+    arr.forEach(function (x) { if (!seen[x]) { seen[x] = 1; out.push(x); } });
+    return out;
+  }
+
+  function publicUser(u) {
+    var db = global.DemoData.get();
+    var fac = null, lvl = null;
+    db.faculties.forEach(function (f) { if (f.id === u.facultyId) fac = f; });
+    db.levels.forEach(function (l) { if (l.id === u.levelId) lvl = l; });
+    return {
+      id: u.id, username: u.username, fullName: u.fullName, role: u.role,
+      facultyId: u.facultyId, facultyName: fac ? fac.nameAr : null,
+      levelId: u.levelId, levelName: lvl ? lvl.nameAr : null,
+      mustChangePassword: !!u.mustChangePassword, email: u.email || null, code: u.code || u.username,
+      gpa: u.gpa || 0
+    };
+  }
+
+  function demoStudentSummary(studentId) {
+    var db = global.DemoData.get();
+    var items = [], sections = [], creditHours = 0, totalPercent = 0;
+    var enrolls = db.enrollments.filter(function (e) { return e.studentId === studentId; });
+    enrolls.forEach(function (e) {
+      var course = null, sec = null;
+      db.courses.forEach(function (c) { if (c.id === e.courseId) course = c; });
+      db.sections.forEach(function (s) { if (s.id === e.sectionId) sec = s; });
+      if (!course || !sec) return;
+      var comps = course.components.map(function (c) {
+        return {
+          id: c.id, name: c.name, weight: c.weight, maxScore: c.maxScore,
+          score: global.DemoData.scoreFor(studentId, c.id, c.maxScore)
+        };
+      });
+      var sum = computeTotal(comps, function (c) { return c.score; });
+      creditHours += course.creditHours;
+      totalPercent += sum.percent;
+      sections.push({
+        id: sec.id, courseId: course.id, courseCode: course.code, courseName: course.nameAr,
+        day: sec.day, startTime: sec.startTime, endTime: sec.endTime, room: sec.room,
+        doctorName: sec.doctorName, taName: sec.taName, creditHours: course.creditHours
+      });
+      items.push({
+        enrollmentId: e.id, courseId: course.id, code: course.code, nameAr: course.nameAr,
+        creditHours: course.creditHours, components: comps,
+        total: sum.total, percent: sum.percent, letter: sum.letter, points: sum.points,
+        doctorName: sec.doctorName, sectionName: sec.name, day: sec.day,
+        startTime: sec.startTime, endTime: sec.endTime, room: sec.room
+      });
+    });
+    var average = items.length ? totalPercent / items.length : 0;
+    return {
+      items: items, sections: sections, creditHours: creditHours, average: average,
+      letter: global.DemoData.gradePoint(average).letter
+    };
+  }
+
+  function demoAdvisorContext(u) {
+    var db = global.DemoData.get();
+    var summary = u.role === 'Student' ? demoStudentSummary(u.id) : { items: [], sections: [] };
+    var courses = db.courses.filter(function (c) { return c.facultyId === u.facultyId; });
+    return {
+      courses: courses,
+      enrolledCourseIds: summary.items.map(function (i) { return i.courseId; }),
+      completedCodes: summary.items.map(function (i) { return i.code; }),
+      levelNumber: u.levelNumber || 1,
+      sections: summary.sections,
+      grades: summary.items.map(function (i) {
+        return { courseName: i.nameAr, percent: i.percent };
+      }),
+      studentName: u.fullName
+    };
+  }
+
+  /* ----------------------------- الـAPI ----------------------------- */
+
+  var Api = {
+    get mode() { return Api._mode || 'demo'; },
+    _mode: 'demo',
+    get base() { return config.base; },
+    get config() { return { base: config.base, mode: config.mode }; },
+    get token() { return token; },
+    get user() { return currentUser; },
+
+    setConfig: function (next) {
+      config.base = next.base || config.base;
+      config.mode = next.mode || config.mode;
+      try { localStorage.setItem(CONFIG_KEY, JSON.stringify(config)); } catch (e) { /* ignore */ }
+    },
+
+    /* فحص الخادم وتحديد الوضع */
+    init: function () {
+      var self = this;
+      if (config.mode === 'demo') { self._mode = 'demo'; return Promise.resolve('demo'); }
+      var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 2500);
+      return fetch(config.base.replace(/\/$/, '') + '/api/health', {
+        method: 'GET', signal: ctrl ? ctrl.signal : undefined, cache: 'no-store'
+      }).then(function (res) {
+        clearTimeout(timer);
+        if (!res.ok) throw new Error('bad status');
+        self._mode = 'api';
+        return 'api';
+      }).catch(function () {
+        clearTimeout(timer);
+        if (config.mode === 'api') { self._mode = 'api'; return 'api'; }
+        self._mode = 'demo';
+        return 'demo';
+      });
+    },
+
+    login: function (username, password) {
+      var self = this;
+      if (self.mode === 'api') {
+        return request('/api/auth/login', { method: 'POST', body: { username: username, password: password } })
+          .then(function (res) {
+            token = res.token;
+            currentUser = res.user;
+            try { localStorage.setItem(TOKEN_KEY, token); } catch (e) { /* ignore */ }
+            return res;
+          });
+      }
+      return Demo.login(username, password).then(function (res) {
+        token = res.token;
+        return res;
+      });
+    },
+
+    logout: function () {
+      token = null; currentUser = null;
+      try { localStorage.removeItem(TOKEN_KEY); } catch (e) { /* ignore */ }
+      return Promise.resolve({ ok: true });
+    },
+
+    restore: function () {
+      var self = this;
+      if (!token) return Promise.resolve(null);
+      if (self.mode === 'demo') {
+        if (currentUser) return Promise.resolve(currentUser);
+        return Promise.resolve(null);
+      }
+      return request('/api/auth/me').then(function (u) { currentUser = u; return u; })
+        .catch(function () { token = null; return null; });
+    },
+
+    me: function () { return this.mode === 'api' ? request('/api/auth/me') : Demo.me(); },
+    changePassword: function (current, next) {
+      return this.mode === 'api'
+        ? request('/api/auth/change-password', { method: 'POST', body: { currentPassword: current, newPassword: next } })
+        : Demo.changePassword(current, next);
+    },
+    dashboard: function () { return this.mode === 'api' ? request('/api/dashboard') : Demo.dashboard(); },
+    courses: function () { return this.mode === 'api' ? request('/api/courses') : Demo.courses(); },
+    myCourses: function () { return this.mode === 'api' ? request('/api/enrollments/mine') : Demo.myCourses(); },
+    schedule: function () { return this.mode === 'api' ? request('/api/sections/mine') : Demo.schedule(); },
+    grades: function () { return this.mode === 'api' ? request('/api/grades/mine') : Demo.grades(); },
+    roster: function (sectionId) {
+      return this.mode === 'api' ? request('/api/sections/' + sectionId + '/roster') : Demo.roster(sectionId);
+    },
+    saveGrade: function (enrollmentId, componentId, score) {
+      return this.mode === 'api'
+        ? request('/api/grades', { method: 'POST', body: { enrollmentId: enrollmentId, componentId: componentId, score: score } })
+        : Demo.saveGrade(enrollmentId, componentId, score);
+    },
+    students: function (query) {
+      if (this.mode !== 'api') return Demo.students(query);
+      var qs = [];
+      Object.keys(query || {}).forEach(function (k) {
+        if (query[k] !== undefined && query[k] !== null && query[k] !== '') {
+          qs.push(encodeURIComponent(k) + '=' + encodeURIComponent(query[k]));
+        }
+      });
+      return request('/api/admin/users' + (qs.length ? '?' + qs.join('&') : ''));
+    },
+    faculties: function () { return this.mode === 'api' ? request('/api/faculties') : Demo.faculties(); },
+    chatRooms: function () { return this.mode === 'api' ? request('/api/chat/rooms') : Demo.chatRooms(); },
+    chatMessages: function (roomId) {
+      return this.mode === 'api' ? request('/api/chat/rooms/' + roomId + '/messages') : Demo.chatMessages(roomId);
+    },
+    sendMessage: function (roomId, body) {
+      return this.mode === 'api'
+        ? request('/api/chat/rooms/' + roomId + '/messages', { method: 'POST', body: { body: body } })
+        : Demo.sendMessage(roomId, body);
+    },
+    benchmark: function (kind, query) {
+      if (this.mode !== 'api') return Promise.reject(new Error('demo mode'));
+      var qs = query ? '?' + Object.keys(query).map(function (k) { return k + '=' + encodeURIComponent(query[k]); }).join('&') : '';
+      return request('/api/benchmarks/' + kind + qs);
+    },
+    structures: function (kind) {
+      if (this.mode !== 'api') return Promise.reject(new Error('demo mode'));
+      return request('/api/structures/' + kind);
+    },
+    askAi: function (message) {
+      return this.mode === 'api' ? request('/api/ai/ask', { method: 'POST', body: { message: message } }) : Demo.askAi(message);
+    },
+    createUser: function (payload) {
+      return this.mode === 'api' ? request('/api/admin/users', { method: 'POST', body: payload }) : Demo.createUser(payload);
+    },
+    deleteUser: function (id) {
+      return this.mode === 'api' ? request('/api/admin/users/' + id, { method: 'DELETE' }) : Demo.deleteUser(id);
+    },
+    resetLevelPassword: function (levelId, newPassword) {
+      return this.mode === 'api'
+        ? request('/api/admin/levels/' + levelId + '/reset-password', { method: 'POST', body: { newPassword: newPassword } })
+        : Demo.resetLevelPassword(levelId, newPassword);
+    },
+    overview: function () { return this.mode === 'api' ? request('/api/admin/overview') : Demo.overview(); },
+
+    /* أدوات مشتركة للواجهة */
+    computeTotal: computeTotal,
+    isDemo: function () { return this.mode !== 'api'; }
+  };
+
+  global.Api = Api;
+})(window);

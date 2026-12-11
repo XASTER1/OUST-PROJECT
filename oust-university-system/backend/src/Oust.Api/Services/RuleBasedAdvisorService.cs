@@ -1,0 +1,427 @@
+using System.Text;
+using System.Text.RegularExpressions;
+using Oust.Api.Dtos;
+
+namespace Oust.Api.Services;
+
+/// <summary>
+/// المستشار المحلي (rule-based). شغال من غير أي API key، وبيعتمد على بيانات الطالب
+/// الحقيقية: مقررات فرقته ومحاورها، درجاته، وجدوله. نفس المنطق موجود في
+/// frontend/js/advisor.js عشان وضع العرض بدون خادم يدي نفس النتائج.
+/// </summary>
+public class RuleBasedAdvisorService : IAiAdvisorService
+{
+    public string Name => "rule-based";
+
+    private sealed record Concept(string[] Keys, string Title, string Simple, string Example, string Tip);
+
+    private static readonly Concept[] Glossary =
+    {
+        new(new[] { "مكدس", "stack" }, "المكدس (Stack)",
+            "بنية LIFO — آخر حاجة دخلت أول حاجة تطلع، زي رصة أطباق.",
+            "زرار الـUndo، وترتيب استدعاء الدوال (call stack)، وتحويل التعبيرات الرياضية.",
+            "العمليات push/pop من طرف واحد في O(1)، فلو المسألة فيها رجوع لآخر خطوة فالإجابة غالبًا Stack."),
+        new(new[] { "طابور", "queue" }, "الطابور (Queue)",
+            "بنية FIFO — أول واحد دخل أول واحد يخرج.",
+            "طابور الطباعة، ومعالجة الطلبات على السيرفر، وخوارزمية BFS.",
+            "لو المسألة فيها \"بالترتيب اللي وصلوا بيه\" فده Queue، ولو \"الأقرب أولاً\" يبقى Priority Queue."),
+        new(new[] { "مصفوفة", "array" }, "المصفوفة (Array)",
+            "مكان واحد في الذاكرة فيه عناصر من نفس النوع مرتّبة جنب بعض، وكل عنصر ليه index يبدأ من صفر.",
+            "درجات 5 طلاب [80, 65, 90, 72, 88]: الدرجة التالتة في marks[2] في زمن ثابت O(1).",
+            "الوصول بالمكان سريع، لكن الإضافة أو الحذف في النص بتكلّف O(n)."),
+        new(new[] { "قائمة مترابطة", "linked list" }, "القائمة المترابطة (Linked List)",
+            "كل عنصر node فيه القيمة ومؤشر للعنصر اللي بعده، فمش لازم يكونوا جنب بعض في الذاكرة.",
+            "الإضافة في أول القائمة O(1) لأنك بتغيّر مؤشر واحد، لكن الوصول للعنصر 100 محتاج تمشي عليهم.",
+            "قارنها بالمصفوفة: لو الإدخال والحذف كتير من الأول، الـlinked list أنسب."),
+        new(new[] { "شجرة", "tree" }, "الشجرة (Tree)",
+            "عُقد متصلة بفروع من غير أي دورة، وفيها جذر واحد. الشجرة الثنائية كل عقدة فيها طفلين على الأكثر.",
+            "شجرة البحث الثنائي BST بتخلي البحث O(log n) لو الشجرة متوازنة.",
+            "اتأكد من ترتيب المشي: In-order في BST بيطلع القيم مرتّبة تصاعديًا."),
+        new(new[] { "رسم بياني", "graph" }, "الرسم البياني (Graph)",
+            "عُقد (vertices) وخطوط بينها (edges)، ممكن موجّهة أو غير موجّهة وموزونة أو لأ.",
+            "خرايط الطرق، وشبكات التواصل، والـdependencies بين الملفات.",
+            "BFS بيطلع أقصر مسار بعدد الخطوات، وDijkstra لو فيه أوزان."),
+        new(new[] { "عودية", "recursion" }, "العودية (Recursion)",
+            "دالة بتنادي نفسها على نسخة أصغر من المسألة لحد ما توصل للحالة الأساسية (base case).",
+            "fact(n) = n * fact(n-1) وحالة التوقف fact(1) = 1.",
+            "أي حل عودي لازم فيه حالة توقف واضحة وخطوة بتقرّب منها، وإلا يحصل Stack Overflow."),
+        new(new[] { "تعقيد", "complexity", "big o" }, "التعقيد الزمني (Big O)",
+            "مقياس لسرعة نمو زمن التنفيذ مع حجم البيانات n، مش للثواني.",
+            "O(1) ثابت، O(log n) زي البحث الثنائي، O(n) مرور واحد، O(n log n) الترتيب الفعّال، O(n²) حلقتين متداخلتين.",
+            "عدّ الحلقات المتداخلة واضربها في حجم البيانات؛ الحلقة اللي بتقسّم n على 2 كل مرة = log n."),
+        new(new[] { "تطبيع", "normalization" }, "تطبيع قواعد البيانات",
+            "خطوات لتقليل التكرار وتناقض البيانات بتقسيم الجداول على أساس التبعيات الوظيفية.",
+            "1NF قيم ذرية، 2NF مفيش تبعية جزئية، 3NF مفيش تبعية متعدية.",
+            "لو بتصمم ERD اسأل: هل كل حقل بيعتمد على المفتاح الأساسي بالكامل؟ لو لأ افصل الجدول."),
+        new(new[] { "join", "sql", "ربط الجداول" }, "ربط الجداول (JOIN)",
+            "JOIN بيجمع صفوف من جدولين على أساس عمود مشترك. INNER بيرجّع المطابق بس، وLEFT بيرجّع كل صفوف الشمال.",
+            "SELECT s.FullName, g.Total FROM Users s JOIN Grades g ON g.StudentId = s.Id;",
+            "استخدم aliases لو الأعمدة متشابهة، ومتنساش WHERE قبل GROUP BY."),
+        new(new[] { "فهرس", "index" }, "الفهارس (Indexes)",
+            "هيكل مساعد بيسرّع البحث في عمود معيّن، لكنه بيكلّف وقت ومساحة عند الإضافة والتعديل.",
+            "CREATE INDEX IX_Users_Username ON Users(Username) بيخلي البحث بالكود فوري.",
+            "افهرس أعمدة WHERE وJOIN، ومتفهرسش كل حاجة."),
+        new(new[] { "كائن", "oop", "class" }, "البرمجة الشيئية (OOP)",
+            "بتنظّم الكود على شكل كائنات فيها بيانات (خصائص) وسلوك (دوال).",
+            "class Student { Name; Gpa; Enroll(course) } — الكائن طالب واحد بعينه.",
+            "الأربعة الكبار: التغليف، الوراثة، تعدد الأشكال، والتجريد."),
+        new(new[] { "وراثة", "inheritance" }, "الوراثة (Inheritance)",
+            "صنف بيورث خصائص ودوال صنف تاني فتعيد استخدام الكود من غير تكرار.",
+            "class Doctor : User — الدكتور واخد كل خصائص المستخدم وزوّد عليها.",
+            "متستخدمهاش لمجرد إعادة الاستخدام؛ لو العلاقة has-a يبقى composition أنسب."),
+        new(new[] { "تعدد الأشكال", "polymorphism" }, "تعدد الأشكال (Polymorphism)",
+            "نفس اسم الدالة وسلوك مختلف حسب الكائن اللي بينفّذها.",
+            "CalculateGrade() بتتنفّذ بشكل مختلف في مقرر عملي ومقرر نظري.",
+            "override = إعادة تعريف في الصنف الابن، overload = نفس الاسم بمعاملات مختلفة."),
+        new(new[] { "تشفير", "encryption", "jwt", "أمان" }, "التشفير والمصادقة",
+            "التشفير بيخلي البيانات غير مفهومة لغير صاحب المفتاح. كلمات المرور بتتخزن كـhash مش مشفّرة.",
+            "PBKDF2/BCrypt لكلمات المرور، وJWT للجلسات: توكن موقّع فيه الدور والصلاحيات.",
+            "عمري متخزّن باسورد كنص صريح، واستخدم salt لكل مستخدم."),
+        new(new[] { "rest", "api", "endpoint" }, "واجهات REST API",
+            "اتفاق لتبادل البيانات عبر HTTP: GET قراءة، POST إضافة، PUT تعديل، DELETE حذف.",
+            "GET /api/courses/12 بيرجّع بيانات المقرر بصيغة JSON.",
+            "الـstatus code جزء من العقد: 200 نجاح، 401 مش مسجّل، 403 ممنوع، 404 مش موجود."),
+        new(new[] { "تفاضل", "derivative" }, "التفاضل",
+            "التفاضل معدّل التغير اللحظي = ميل المماس للمنحنى.",
+            "ميل y = x² عند x = 3 هو 6 لأن المشتقة 2x.",
+            "اتدرّب على قواعد القوة والضرب والقسمة وسلسلة الدوال المركبة."),
+        new(new[] { "تكامل", "integral" }, "التكامل",
+            "التكامل بيجمع تأثير متغير مستمر — المساحة تحت المنحنى.",
+            "المسافة = تكامل السرعة بالنسبة للزمن.",
+            "التكامل والتقاضل عمليتين عكسيتين؛ لو مش لاقي الحل جرّب التعويض أو التجزئة."),
+        new(new[] { "احتمال", "probability" }, "الاحتمال والتوزيعات",
+            "الاحتمال قياس لإمكانية الحدث بين 0 و1، والتوزيع بيوصف احتمالات كل القيم الممكنة.",
+            "احتمال ظهور صورة مرتين في رميتين = 0.25.",
+            "افرق بين المستقل والمشروط: P(A|B) = P(A∩B)/P(B)."),
+        new(new[] { "عرض وطلب", "supply", "demand" }, "العرض والطلب",
+            "الطلب كمية يريدها المشتري بسعر معيّن، والعرض كمية يقدّمها البائع، والتقاطع هو سعر التوازن.",
+            "لو الجامعة رفعت سعر الخدمة، الطلب غالبًا يقل حسب المرونة.",
+            "المرونة = نسبة تغير الكمية ÷ نسبة تغير السعر."),
+        new(new[] { "محاسبة", "accounting", "قيد مزدوج" }, "المعادلة المحاسبية",
+            "الأصول = الالتزامات + حقوق الملكية، وكل عملية بتتسجّل بقيد مزدوج متساوي الطرفين.",
+            "شراء جهاز بـ10000 نقدًا: الأصل يزيد 10000 والنقدية تقل 10000.",
+            "قبل أي قيد اسأل: إيه المدين وإيه الدائن؟ والمجموع لازم يتساوى."),
+        new(new[] { "تسويق", "marketing mix" }, "المزيج التسويقي (4Ps)",
+            "المنتج، السعر، التوزيع، والترويج — العناصر الأربعة اللي بتحدد خطة تسويق.",
+            "تطبيق توصيل: المنتج خدمة، السعر اشتراك، التوزيع متاجر رقمية، الترويج إعلانات مستهدفة.",
+            "أي حالة في الامتحان: حدد الـ4Ps بوضوح وقارن بالمنافس."),
+        new(new[] { "حركية الدواء", "pharmacokinetics" }, "حركية الدواء (Pharmacokinetics)",
+            "اللي الجسم بيعمله بالدواء: امتصاص، توزيع، تمثيل غذائي، وإخراج (ADME).",
+            "نصف العمر (half-life) بيحدد كل قد إيه بيتاخد الدواء.",
+            "افرق بين pharmacokinetics (الجسم للدواء) وpharmacodynamics (الدواء للجسم)."),
+        new(new[] { "خلية", "cell" }, "الخلية",
+            "الخلية وحدة بناء الكائن الحي، وكل عضية فيها ليها وظيفة محددة.",
+            "الميتوكوندريا بتنتج الطاقة، والريبوسوم بيبني البروتين.",
+            "اربط كل عضية بوظيفتها؛ ده أكتر سؤال بيتكرر."),
+        new(new[] { "شبكات", "osi", "tcp" }, "نموذج OSI وTCP/IP",
+            "الشبكات متقسّمة طبقات، كل طبقة بتقدّم خدمة لللي فوقها.",
+            "7 طبقات OSI: فيزيائي، ربط بيانات، شبكة، نقل، جلسة، تقديم، تطبيقات.",
+            "اعرف عند أي طبقة بيشتغل: الراوتر (شبكة)، السويتش (ربط بيانات)، TCP (نقل).")
+    };
+
+    public Task<AdvisorReply> AskAsync(AdvisorContext context, string message, CancellationToken cancellationToken = default)
+    {
+        context ??= new AdvisorContext();
+        message ??= string.Empty;
+        var query = Normalize(message);
+
+        if (string.IsNullOrWhiteSpace(message))
+            return Task.FromResult(Fallback());
+
+        if (Regex.IsMatch(query, "تعارض|جدول|مواعيد|conflict|schedule"))
+            return Task.FromResult(Schedule(context));
+
+        if (Regex.IsMatch(query, "معدلي|درجاتي|درجات|نتيجه|نتيجة|gpa|grade") && !Regex.IsMatch(query, "اشرح|فسر"))
+            return Task.FromResult(Grades(context));
+
+        if (Regex.IsMatch(query, "اقترح|رشح|اختار|اختار|اسجل|أسجل|مواد|خطه|خطة|توصيه|توصية|recommend"))
+            return Task.FromResult(Recommend(context));
+
+        var course = FindCourseByCode(context.Courses, message) ?? FindCourseByTopic(context.Courses, message);
+
+        if (Regex.IsMatch(query, "اشرح|فسر|وضح|يعني|explain|what is") || course != null || FindConcept(message) != null)
+            return Task.FromResult(Explain(context, course, message));
+
+        return Task.FromResult(Fallback());
+    }
+
+    // ------------------------------------------------------------------ النوايا
+
+    private static AdvisorReply Explain(AdvisorContext context, AdvisorCourse course, string message)
+    {
+        var concept = FindConcept(message) ?? FindConcept(course?.Topics ?? string.Empty);
+        var reply = new AdvisorReply { Intent = "explain" };
+
+        if (concept != null)
+        {
+            reply.Answer = "شرح مبسّط لـ" + concept.Title +
+                           (course != null ? $" (مقرر {course.NameAr})" : string.Empty) + ":";
+            reply.Bullets.Add($"**{concept.Title}** — {concept.Simple}");
+            reply.Bullets.Add("مثال: " + concept.Example);
+            reply.Bullets.Add("نصيحة مذاكرة: " + concept.Tip);
+        }
+        else if (course != null)
+        {
+            var topics = SplitTopics(course.Topics);
+            reply.Answer = "مفيش شرح محفوظ للموضوع ده بالظبط، لكن ده كل اللي عندي عن المقرر نفسه:";
+            reply.Bullets.Add($"**{course.NameAr}** ({course.Code}) — {course.CreditHours} ساعات معتمدة. {course.Description}");
+            if (topics.Length > 0)
+            {
+                reply.Bullets.Add("المحاور: " + string.Join("، ", topics) + ".");
+                reply.Bullets.Add($"الموضوع اللي سألت عنه ({topics[0]}) هو أول محور في المقرر، وده مدخلك لباقي المحاور.");
+            }
+            reply.Bullets.Add("خطة مذاكرة: ابدأ بتعريف المحور، بعدها مثال محلول، وبعدها حل مسألتين لوحدك من غير ما تبص على الحل.");
+        }
+        else
+        {
+            reply.Answer = "محتاج أعرف تقصد إيه بالظبط عشان أشرح صح:";
+            reply.Bullets.Add("مش لاقي المقرر أو الموضوع ده في بياناتك. اكتب كود المقرر (مثال: CS211) أو اسم الموضوع (مثال: المكدس، التطبيع).");
+        }
+
+        reply.Suggestions.Add("اشرحلي " + (course != null && SplitTopics(course.Topics).Length > 0 ? SplitTopics(course.Topics)[0] : "المكدس والطابور"));
+        reply.Suggestions.Add("اقترح مواد الترم الجاي");
+        reply.Suggestions.Add("في تعارض في جدولي؟");
+        return reply;
+    }
+
+    private static AdvisorReply Recommend(AdvisorContext context)
+    {
+        var reply = new AdvisorReply { Intent = "recommend" };
+        var picked = new List<AdvisorCourse>();
+        var skipped = new List<string>();
+        var total = 0;
+
+        foreach (var course in context.Courses)
+        {
+            if (context.EnrolledCodes.Contains(course.Code)) continue;
+            if (course.LevelNumber > context.LevelNumber + 1) continue;
+
+            var prereqOk = string.IsNullOrWhiteSpace(course.PrerequisiteCode)
+                           || context.EnrolledCodes.Contains(course.PrerequisiteCode);
+
+            // BlockedCodes جاية من PrerequisiteResolver (عودية + memo) — أدق من فحص مستوى واحد
+            if (context.BlockedCodes.Contains(course.Code)) prereqOk = false;
+
+            if (!prereqOk)
+            {
+                var chain = context.BlockedCodes.Contains(course.Code) && !string.IsNullOrWhiteSpace(course.PrerequisiteCode)
+                    ? $"سلسلة المتطلبات مش مكتملة، أقرب متطلب: {course.PrerequisiteCode}"
+                    : $"محتاج {course.PrerequisiteCode}";
+                skipped.Add($"{course.NameAr} ({chain})");
+                continue;
+            }
+
+            if (total + course.CreditHours > context.MaxCreditHours) continue;
+            total += course.CreditHours;
+            picked.Add(course);
+        }
+
+        if (picked.Count > 0)
+        {
+            reply.Bullets.Add($"عندك {picked.Count} مقرر متاح مناسب لمستواك ({total} ساعة معتمدة من أصل {context.MaxCreditHours} كحد أقصى للتحميل):");
+            foreach (var course in picked)
+            {
+                var prereq = string.IsNullOrWhiteSpace(course.PrerequisiteCode)
+                    ? "مفيش متطلب سابق"
+                    : $"متطلب سابق {course.PrerequisiteCode} ✔";
+                reply.Bullets.Add($"• {course.NameAr} ({course.Code}) — {course.CreditHours} ساعات، {prereq}");
+            }
+        }
+        else
+        {
+            reply.Bullets.Add("كل مقررات مستواك مسجّل فيها بالفعل. راجع صفحة \"موادي\" أو كلّم شؤون الطلاب لو محتاج تحميل إضافي.");
+        }
+
+        if (skipped.Count > 0)
+            reply.Bullets.Add("مؤجّل لحد ما تخلص متطلباته: " + string.Join("، ", skipped) + ".");
+
+        reply.Answer = "ده ترشيحي للمواد بناءً على فرقتك والمتطلبات السابقة والحد الأقصى للتحميل:";
+        reply.Suggestions.Add("في تعارض في جدولي؟");
+        reply.Suggestions.Add("اشرحلي " + (picked.Count > 0 ? picked[0].NameAr : "CS211"));
+        reply.Suggestions.Add("إزاي أحسّن معدلي؟");
+        return reply;
+    }
+
+    private static AdvisorReply Schedule(AdvisorContext context)
+    {
+        var reply = new AdvisorReply { Intent = "schedule", Answer = "مراجعة جدولك:" };
+        var sections = context.Sections;
+
+        if (sections.Count == 0)
+        {
+            reply.Bullets.Add("مفيش سكاشن مسجّلة عندك في الترم ده، فمفيش تعارضات.");
+        }
+        else
+        {
+            var conflicts = new List<(AdvisorSection A, AdvisorSection B)>();
+            for (var i = 0; i < sections.Count; i++)
+            {
+                for (var j = i + 1; j < sections.Count; j++)
+                {
+                    if (Overlaps(sections[i], sections[j])) conflicts.Add((sections[i], sections[j]));
+                }
+            }
+
+            if (conflicts.Count == 0)
+            {
+                reply.Bullets.Add($"جدولك سليم: {sections.Count} سكشن من غير أي تعارض في المواعيد.");
+                foreach (var group in sections.GroupBy(s => s.Day))
+                {
+                    reply.Bullets.Add("• " + group.Key + ": " +
+                        string.Join(" | ", group.Select(s => $"{s.CourseCode} {s.StartTime}-{s.EndTime}")));
+                }
+            }
+            else
+            {
+                reply.Bullets.Add($"عندك {conflicts.Count} تعارض:");
+                foreach (var (a, b) in conflicts)
+                {
+                    reply.Bullets.Add($"• {a.CourseCode} ({a.Day} {a.StartTime}-{a.EndTime}) يتعارض مع " +
+                                      $"{b.CourseCode} ({b.Day} {b.StartTime}-{b.EndTime})");
+                }
+                reply.Bullets.Add("الحل: غيّر سكشن واحد منهم — كل مقرر عنده سكشنين على الأقل.");
+            }
+        }
+
+        reply.Suggestions.Add("اقترح مواد الترم الجاي");
+        reply.Suggestions.Add("إزاي أحسّن معدلي؟");
+        reply.Suggestions.Add("اشرحلي CS211");
+        return reply;
+    }
+
+    private static AdvisorReply Grades(AdvisorContext context)
+    {
+        var reply = new AdvisorReply { Intent = "grades", Answer = "تحليل درجاتك:" };
+
+        if (context.Grades.Count == 0)
+        {
+            reply.Bullets.Add("مفيش درجات مسجّلة ليك لحد الآن. لما الدكتور يرفع الدرجات هتلاقيها في صفحة \"درجاتي\".");
+            return reply;
+        }
+
+        var average = context.Grades.Average(g => g.Percent);
+        var ordered = context.Grades.OrderBy(g => g.Percent).ToList();
+        var weakest = ordered[0];
+        var strongest = ordered[^1];
+
+        reply.Bullets.Add($"متوسطك الحالي: {average:F1}% ({GradeCalculator.Letter(average).Letter}).");
+        reply.Bullets.Add($"أقوى مقرر: {strongest.CourseName} — {strongest.Percent:F1}%");
+        reply.Bullets.Add($"أضعف مقرر: {weakest.CourseName} — {weakest.Percent:F1}% — ده أولوية المذاكرة.");
+        reply.Bullets.Add("خطة عملية: 4 جلسات أسبوعيًا للمقرر الأضعف (45 دقيقة لكل جلسة)، وراجع مكوّن الامتحان النهائي لأنه 60% من الدرجة.");
+        reply.Suggestions.Add("اقترح مواد الترم الجاي");
+        reply.Suggestions.Add("في تعارض في جدولي؟");
+        return reply;
+    }
+
+    private static AdvisorReply Fallback() => new()
+    {
+        Intent = "help",
+        Answer = "أنا مستشارك الدراسي. أقدر أساعدك في الحاجات دي:",
+        Bullets =
+        {
+            "**شرح المواضيع**: اكتب اسم الموضوع أو كود المقرر، مثال: «اشرحلي المكدس» أو «CS211».",
+            "**اختيار المواد**: «اقترح مواد الترم الجاي» — بيراعي المتطلبات السابقة والحد الأقصى للتحميل.",
+            "**مراجعة الجدول**: «في تعارض في جدولي؟» — بيكشف التعارض ويقترح حل.",
+            "**تحليل الدرجات**: «إزاي أحسّن معدلي؟» — بيحدد أضعف مقرر ويقترح خطة."
+        },
+        Suggestions =
+        {
+            "اشرحلي هياكل البيانات", "اقترح مواد الترم الجاي", "في تعارض في جدولي؟", "إزاي أحسّن معدلي؟"
+        }
+    };
+
+    // ------------------------------------------------------------------ أدوات
+
+    private static bool Overlaps(AdvisorSection a, AdvisorSection b) =>
+        a.Day == b.Day &&
+        string.CompareOrdinal(a.StartTime, b.EndTime) < 0 &&
+        string.CompareOrdinal(b.StartTime, a.EndTime) < 0;
+
+    public static AdvisorCourse FindCourseByCode(IEnumerable<AdvisorCourse> courses, string message)
+    {
+        var match = Regex.Match(message ?? string.Empty, @"\b([A-Za-z]{2,4})\s?-?\s?(\d{3})\b");
+        if (!match.Success) return null;
+        var code = (match.Groups[1].Value + match.Groups[2].Value).ToUpperInvariant();
+        return courses.FirstOrDefault(c => string.Equals(c.Code, code, StringComparison.OrdinalIgnoreCase));
+    }
+
+    public static AdvisorCourse FindCourseByTopic(IEnumerable<AdvisorCourse> courses, string message)
+    {
+        var query = Normalize(message);
+        if (string.IsNullOrWhiteSpace(query)) return null;
+
+        AdvisorCourse best = null;
+        var bestScore = 0;
+
+        foreach (var course in courses)
+        {
+            var score = 0;
+            if (query.Contains(Normalize(course.NameAr))) score += 5;
+            foreach (var topic in SplitTopics(course.Topics))
+            {
+                var normalized = Normalize(topic);
+                if (normalized.Length > 0 && query.Contains(normalized)) score += 4;
+                else
+                {
+                    foreach (var word in normalized.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+                    {
+                        if (word.Length > 3 && query.Contains(word)) score += 1;
+                    }
+                }
+            }
+
+            if (score > bestScore)
+            {
+                bestScore = score;
+                best = course;
+            }
+        }
+
+        return bestScore > 0 ? best : null;
+    }
+
+    private static Concept FindConcept(string message)
+    {
+        var query = Normalize(message);
+        if (string.IsNullOrWhiteSpace(query)) return null;
+
+        Concept best = null;
+        var bestLength = 0;
+        foreach (var concept in Glossary)
+        {
+            foreach (var key in concept.Keys)
+            {
+                var normalized = Normalize(key);
+                if (normalized.Length > bestLength && query.Contains(normalized))
+                {
+                    best = concept;
+                    bestLength = normalized.Length;
+                }
+            }
+        }
+        return best;
+    }
+
+    public static string[] SplitTopics(string topics) =>
+        string.IsNullOrWhiteSpace(topics)
+            ? Array.Empty<string>()
+            : topics.Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    private static string Normalize(string text)
+    {
+        if (string.IsNullOrEmpty(text)) return string.Empty;
+        var builder = new StringBuilder(text.Length);
+        foreach (var raw in text.ToLowerInvariant())
+        {
+            if (raw >= '\u064B' && raw <= '\u0652') continue; // التشكيل
+            builder.Append(raw switch
+            {
+                'أ' or 'إ' or 'آ' => 'ا',
+                'ى' => 'ي',
+                'ة' => 'ه',
+                _ => raw
+            });
+        }
+        return builder.ToString().Trim();
+    }
+}
