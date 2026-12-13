@@ -110,12 +110,6 @@ public static class ExcelSeeder
         var doctors = db.Users.Where(u => u.Role == UserRole.Doctor).OrderBy(u => u.Username).ToList();
         var assistants = db.Users.Where(u => u.Role == UserRole.Ta).OrderBy(u => u.Username).ToList();
         var courses = db.Courses.OrderBy(c => c.Id).ToList();
-        var days = new[] { "الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس" };
-        var slots = new[]
-        {
-            ("08:00", "09:30"), ("09:30", "11:00"), ("11:00", "12:30"), ("12:30", "14:00"), ("14:00", "15:30")
-        };
-
         // ------------------------------------------------------------------
         //  توزيع التدريس بالتخصص مش بالكلية:
         //  - التخصص = بادئة كود المقرر (MTH / PHY / CS / …).
@@ -155,24 +149,40 @@ public static class ExcelSeeder
         }
 
         // ------------------------------------------------------------------
-        //  محاضرة للدكتور + سكاشن للمعيدين، بمواعيد مالهاش تعارض داخل نفس الفرقة.
-        //  كل فرقة عندها 25 خانة (5 أيام × 5 مواعيد)، وكل مقرر بياخد 3 خانات مختلفة.
+        //  جدول حقيقي بلا تعارض:
+        //  - 6 مواعيد × 5 أيام = 30 خانة لكل كلية.
+        //  - كل فرقة ليها بلوك محاضرات ثابت (5 خانات)، فالفرقة واللي بعدها مابيتصادموش.
+        //  - السكاشن بتاخد الخانات من 20 لـ29، ومزحزحة بمقدار الفرقة عشان سكاشن
+        //    الفرقة اللي بعدها ماتقعش على نفس الخانة.
+        //  النتيجة: أي طالب (5 أو 6 أو 7 مقررات) ماعندهوش تعارض.
         // ------------------------------------------------------------------
+        var slots = new[]
+        {
+            ("08:00", "09:30"), ("09:30", "11:00"), ("11:00", "12:30"),
+            ("12:30", "14:00"), ("14:00", "15:30"), ("15:30", "17:00")
+        };
+        var days = new[] { "الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس" };
+
         var combos = new List<(string Day, string Start, string End)>();
         foreach (var day in days)
         {
             foreach (var slot in slots) combos.Add((day, slot.Item1, slot.Item2));
         }
 
+        const int lectureBlockSize = 5;
+        const int sectionBlockStart = 20;
+
+        var courseCounter = 0;
         var coursesByLevel = courses
             .GroupBy(c => new { c.FacultyId, c.LevelNumber })
             .OrderBy(g => g.Key.FacultyId).ThenBy(g => g.Key.LevelNumber)
             .ToList();
 
-        var courseCounter = 0;
         foreach (var group in coursesByLevel)
         {
+            var levelNumber = group.Key.LevelNumber;
             var index = 0;
+
             foreach (var course in group.OrderBy(c => c.Code))
             {
                 var candidates = doctorsByCode.TryGetValue(course.Code, out var list) && list.Count > 0
@@ -184,7 +194,7 @@ public static class ExcelSeeder
                     ? tas
                     : assistants.Select(a => a.Id).ToList();
 
-                var lectureSlot = combos[index % combos.Count];
+                var lectureSlot = combos[(levelNumber - 1) * lectureBlockSize + index];
                 var lecture = new Lecture
                 {
                     CourseId = course.Id,
@@ -192,14 +202,14 @@ public static class ExcelSeeder
                     Day = lectureSlot.Day,
                     StartTime = lectureSlot.Start,
                     EndTime = lectureSlot.End,
-                    Room = $"مدرج {course.FacultyId}-{200 + index}",
+                    Room = $"مدرج {course.FacultyId}-{200 + (levelNumber - 1) * 10 + index}",
                     Capacity = 200
                 };
                 db.Lectures.Add(lecture);
 
                 for (var k = 0; k < 2; k++)
                 {
-                    var sectionSlot = combos[(index + 5 * (k + 1)) % combos.Count];
+                    var sectionSlot = combos[sectionBlockStart + ((2 * index + k + levelNumber) % 10)];
                     db.Sections.Add(new Section
                     {
                         CourseId = course.Id,
@@ -281,7 +291,9 @@ public static class ExcelSeeder
             });
         }
 
-        // التسجيلات: كل طالب في مقررات فرقته، والسكشن الأول لكل مقرر.
+        // التسجيلات: عدد المقررات بيختلف من طالب لطالب حسب معدله وفرقته (5 أو 6 أو 7):
+        // المعدل العالي بياخد مقرر أو اتنين زيادة من الفرقة اللي بعدها،
+        // وطلاب الفرقة الرابعة عندهم سقف 6 لأن مشروع التخرج بياخد وقت أكبر.
         var students = db.Users.Where(u => u.Role == UserRole.Student).ToList();
         var sectionsByCourse = db.Sections.Items
             .GroupBy(s => s.CourseId)
@@ -291,10 +303,34 @@ public static class ExcelSeeder
             .GroupBy(c => c.CourseId)
             .ToDictionary(g => g.Key, g => g.OrderBy(c => c.Id).ToList());
 
+        var coursesByFacultyLevel = courses
+            .GroupBy(c => new { c.FacultyId, c.LevelNumber })
+            .ToDictionary(g => (g.Key.FacultyId, g.Key.LevelNumber), g => g.OrderBy(c => c.Code).ToList());
+
+        var courseCounts = new Dictionary<int, int>();
+
         foreach (var student in students)
         {
             var level = db.Levels.First(l => l.Id == student.LevelId);
-            foreach (var course in courses.Where(c => c.FacultyId == student.FacultyId && c.LevelNumber == level.Number))
+            var own = coursesByFacultyLevel.TryGetValue((student.FacultyId ?? 0, level.Number), out var ownCourses)
+                ? ownCourses
+                : new List<Course>();
+
+            var target = student.Gpa >= 3.5 ? 7 : (student.Gpa >= 2.75 ? 6 : 5);
+            if (level.Number == 4) target = Math.Min(target, 6);
+
+            var plan = own.Take(target).ToList();
+
+            // لو الفرقة اللي بعدها موجودة، بنكمّل من مقرراتها (مقررات مقدّمة)
+            var nextLevel = level.Number + 1;
+            if (plan.Count < target && coursesByFacultyLevel.TryGetValue((student.FacultyId ?? 0, nextLevel), out var nextCourses))
+            {
+                plan.AddRange(nextCourses.Take(target - plan.Count));
+            }
+
+            courseCounts[student.Id] = plan.Count;
+
+            foreach (var course in plan)
             {
                 if (!sectionsByCourse.TryGetValue(course.Id, out var section)) continue;
 
@@ -312,7 +348,7 @@ public static class ExcelSeeder
                 if (!componentsByCourse.TryGetValue(course.Id, out var components)) continue;
                 foreach (var component in components)
                 {
-                    var seed = Hash(enrollment.Id * 7919 + component.Id * 104729);
+                    var seed = Hash(enrollment.Id * 7919L + component.Id * 104729L);
                     var percent = 52 + (seed % 46);
                     db.GradeEntries.Add(new GradeEntry
                     {

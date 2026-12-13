@@ -704,6 +704,9 @@
     attendanceSection: function (sectionId) {
       return this.mode === 'api' ? request('/api/attendance/section/' + sectionId) : Demo.attendanceSection(sectionId);
     },
+    attendanceLecture: function (lectureId) {
+      return this.mode === 'api' ? request('/api/attendance/lecture/' + lectureId) : Demo.attendanceSection(lectureId);
+    },
     recordAttendance: function (payload) {
       return this.mode === 'api'
         ? request('/api/attendance', { method: 'POST', body: payload })
