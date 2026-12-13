@@ -1,7 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-using Oust.Api.Data;
+using Oust.Api.Data.Excel;
 using Oust.Api.DataStructures;
 using Oust.Api.Models;
 using Oust.Api.Services;
@@ -18,10 +17,10 @@ namespace Oust.Api.Controllers;
 [Authorize]
 public class StructuresController : ControllerBase
 {
-    private readonly AppDbContext _db;
+    private readonly ExcelDataContext _db;
     private readonly SectionWaitingList _waitingList;
 
-    public StructuresController(AppDbContext db, SectionWaitingList waitingList)
+    public StructuresController(ExcelDataContext db, SectionWaitingList waitingList)
     {
         _db = db;
         _waitingList = waitingList;
@@ -161,7 +160,7 @@ public class StructuresController : ControllerBase
 
         var userId = User.GetUserId();
         var enrolled = await _db.Enrollments
-            .Include(e => e.Course)
+            
             .Where(e => e.StudentId == userId)
             .Select(e => e.Course.Code)
             .ToListAsync();
@@ -190,7 +189,7 @@ public class StructuresController : ControllerBase
     [HttpPost("waitlist/{sectionId:int}")]
     public async Task<IActionResult> JoinWaitlist(int sectionId)
     {
-        var section = await _db.Sections.Include(s => s.Enrollments)
+        var section = await _db.Sections
             .FirstOrDefaultAsync(s => s.Id == sectionId);
         if (section == null) return NotFound(new { message = "السكشن غير موجود." });
 

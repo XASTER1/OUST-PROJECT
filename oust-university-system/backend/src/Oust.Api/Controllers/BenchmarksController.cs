@@ -1,7 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-using Oust.Api.Data;
+using Oust.Api.Data.Excel;
 using Oust.Api.DataStructures;
 using Oust.Api.Models;
 
@@ -16,9 +15,9 @@ namespace Oust.Api.Controllers;
 [Authorize]
 public class BenchmarksController : ControllerBase
 {
-    private readonly AppDbContext _db;
+    private readonly ExcelDataContext _db;
 
-    public BenchmarksController(AppDbContext db) => _db = db;
+    public BenchmarksController(ExcelDataContext db) => _db = db;
 
     /// <summary>بحث في 7200 حساب: خطي O(n) ضد ثنائي O(log n) ضد جدول تجزئة O(1) متوسط.</summary>
     [HttpGet("search")]

@@ -1,8 +1,9 @@
+using System.Security.Claims;
 using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Oust.Api.Data;
+using Oust.Api.Data.Excel;
 using Oust.Api.Hubs;
 using Oust.Api.Services;
 
@@ -14,10 +15,11 @@ builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 builder.Services.AddHttpClient();
 
-var connectionString = builder.Configuration.GetConnectionString("Default")
-    ?? "Server=(localdb)\\MSSQLLocalDB;Database=OustUniversity;Trusted_Connection=True;MultipleActiveResultSets=true;TrustServerCertificate=True";
-
-builder.Services.AddDbContext<AppDbContext>(options => options.UseSqlServer(connectionString));
+// ------------------------------- طبقة البيانات: ملف Excel واحد -------------------------------
+// مفيش SQL Server ولا EF: الجداول بتتحمّل من ملف .xlsx عند التشغيل وبتتحفظ فيه عند أي تعديل.
+builder.Services.AddSingleton<ExcelEncryption>();
+builder.Services.AddSingleton<ExcelDataContext>();
+builder.Services.AddHostedService<ExcelAutoSaveService>();
 
 // ------------------------------- المصادقة والتوكن -------------------------------
 var jwtSection = builder.Configuration.GetSection("Jwt");
@@ -32,6 +34,7 @@ var jwtOptions = new JwtOptions
 builder.Services.AddSingleton(jwtOptions);
 builder.Services.AddSingleton<PasswordService>();
 builder.Services.AddScoped<TokenService>();
+builder.Services.AddScoped<LoginSessionService>();
 
 // ------------------------------- المستشار الذكي -------------------------------
 builder.Services.AddScoped<RuleBasedAdvisorService>();
@@ -101,28 +104,46 @@ builder.Services.AddCors(options =>
 
 var app = builder.Build();
 
-// ------------------------------- تهيئة قاعدة البيانات -------------------------------
+// ------------------------------- تهيئة ملف البيانات -------------------------------
 using (var scope = app.Services.CreateScope())
 {
-    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    var db = scope.ServiceProvider.GetRequiredService<ExcelDataContext>();
     var passwords = scope.ServiceProvider.GetRequiredService<PasswordService>();
     var logger = scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("Startup");
 
-    if (app.Configuration.GetValue("Database:EnsureCreated", true))
+    if (app.Configuration.GetValue("Excel:Seed", true))
     {
-        await db.Database.EnsureCreatedAsync();
+        ExcelSeeder.SeedIfEmpty(db, passwords, app.Configuration, logger);
     }
 
-    if (app.Configuration.GetValue("Database:Seed", true))
-    {
-        await DbSeeder.SeedAsync(db, passwords, app.Configuration, logger);
-    }
+    logger.LogInformation("قاعدة البيانات جاهزة: {Users} مستخدم، {Enrollments} تسجيل، الملف {Path}",
+        db.Users.Count(), db.Enrollments.Count(), db.FilePath);
 }
 
 app.UseSwagger();
 app.UseSwaggerUI();
 app.UseCors("web");
 app.UseAuthentication();
+
+// كل تعديل بيتكتب في شيت Data بمعرفة مين عمله — الـmiddleware دي بتحدد الفاعل من التوكن.
+app.Use(async (context, next) =>
+{
+    var db = context.RequestServices.GetRequiredService<ExcelDataContext>();
+    var identity = context.User?.Identity;
+    if (identity != null && identity.IsAuthenticated)
+    {
+        var idClaim = context.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        db.ActorUserId = int.TryParse(idClaim, out var id) ? id : null;
+        db.ActorRole = context.User.FindFirst(ClaimTypes.Role)?.Value ?? "User";
+    }
+    else
+    {
+        db.ActorUserId = null;
+        db.ActorRole = "Anonymous";
+    }
+    await next();
+});
+
 app.UseAuthorization();
 
 // ------- KPIs: بنقيس كل طلب (زمن الاستجابة + الكود) وبنعرضها في /metrics -------
@@ -137,12 +158,21 @@ app.Use(async (context, next) =>
 
 app.MapControllers();
 app.MapHub<ChatHub>("/hubs/chat");
-app.MapGet("/api/health", (AiAdvisorRouter ai, AppDbContext db) => Results.Ok(new
+app.MapGet("/api/health", (AiAdvisorRouter ai, ExcelDataContext db) => Results.Ok(new
 {
     status = "ok",
     service = "oust-api",
     aiProvider = ai.ActiveProvider,
-    database = db.Database.CanConnect() ? "up" : "down",
+    dataStore = new
+    {
+        engine = "excel",
+        file = Path.GetFileName(db.FilePath),
+        users = db.Users.Count(),
+        courses = db.Courses.Count(),
+        sections = db.Sections.Count(),
+        enrollments = db.Enrollments.Count(),
+        loginSessions = db.LoginSessions.Count()
+    },
     time = DateTime.UtcNow
 }));
 

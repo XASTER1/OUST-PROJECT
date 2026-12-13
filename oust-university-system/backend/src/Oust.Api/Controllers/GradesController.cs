@@ -1,7 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-using Oust.Api.Data;
+using Oust.Api.Data.Excel;
 using Oust.Api.Dtos;
 using Oust.Api.Models;
 using Oust.Api.Services;
@@ -13,10 +12,10 @@ namespace Oust.Api.Controllers;
 [Authorize]
 public class GradesController : ControllerBase
 {
-    private readonly AppDbContext _db;
+    private readonly ExcelDataContext _db;
     private readonly GradeUndoService _undo;
 
-    public GradesController(AppDbContext db, GradeUndoService undo)
+    public GradesController(ExcelDataContext db, GradeUndoService undo)
     {
         _db = db;
         _undo = undo;
@@ -28,9 +27,9 @@ public class GradesController : ControllerBase
     {
         var studentId = User.GetUserId();
         var enrollments = await _db.Enrollments
-            .Include(e => e.Section).ThenInclude(s => s.Course).ThenInclude(c => c.Components)
-            .Include(e => e.Section).ThenInclude(s => s.Doctor)
-            .Include(e => e.GradeEntries)
+            
+            
+            
             .Where(e => e.StudentId == studentId)
             .OrderBy(e => e.Id)
             .ToListAsync();
@@ -50,8 +49,8 @@ public class GradesController : ControllerBase
 
         var userId = User.GetUserId();
         var enrollment = await _db.Enrollments
-            .Include(e => e.Section)
-            .Include(e => e.GradeEntries)
+            
+            
             .FirstOrDefaultAsync(e => e.Id == request.EnrollmentId);
 
         if (enrollment == null || enrollment.Section == null)
@@ -104,8 +103,8 @@ public class GradesController : ControllerBase
 
         var userId = User.GetUserId();
         var enrollment = await _db.Enrollments
-            .Include(e => e.Section)
-            .Include(e => e.GradeEntries)
+            
+            
             .FirstOrDefaultAsync(e => e.Id == request.EnrollmentId);
 
         if (enrollment == null || enrollment.Section == null)

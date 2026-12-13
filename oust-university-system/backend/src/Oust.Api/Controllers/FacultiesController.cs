@@ -1,7 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-using Oust.Api.Data;
+using Oust.Api.Data.Excel;
 using Oust.Api.Dtos;
 using Oust.Api.Models;
 
@@ -12,14 +11,14 @@ namespace Oust.Api.Controllers;
 [Authorize]
 public class FacultiesController : ControllerBase
 {
-    private readonly AppDbContext _db;
+    private readonly ExcelDataContext _db;
 
-    public FacultiesController(AppDbContext db) => _db = db;
+    public FacultiesController(ExcelDataContext db) => _db = db;
 
     [HttpGet]
     public async Task<ActionResult<List<FacultyDto>>> List()
     {
-        var faculties = await _db.Faculties.Include(f => f.Levels).OrderBy(f => f.Id).ToListAsync();
+        var faculties = await _db.Faculties.OrderBy(f => f.Id).ToListAsync();
 
         var studentsPerFaculty = await _db.Users
             .Where(u => u.Role == UserRole.Student)

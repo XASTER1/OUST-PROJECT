@@ -1,7 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-using Oust.Api.Data;
+using Oust.Api.Data.Excel;
 using Oust.Api.Dtos;
 using Oust.Api.Services;
 
@@ -12,9 +11,9 @@ namespace Oust.Api.Controllers;
 [Authorize]
 public class EnrollmentsController : ControllerBase
 {
-    private readonly AppDbContext _db;
+    private readonly ExcelDataContext _db;
 
-    public EnrollmentsController(AppDbContext db) => _db = db;
+    public EnrollmentsController(ExcelDataContext db) => _db = db;
 
     /// <summary>مقررات الطالب في الترم الحالي مع تفصيل الدرجات.</summary>
     [HttpGet("mine")]
@@ -23,10 +22,10 @@ public class EnrollmentsController : ControllerBase
     {
         var studentId = User.GetUserId();
         var enrollments = await _db.Enrollments
-            .Include(e => e.Section).ThenInclude(s => s.Course).ThenInclude(c => c.Components)
-            .Include(e => e.Section).ThenInclude(s => s.Doctor)
-            .Include(e => e.Section).ThenInclude(s => s.TeachingAssistant)
-            .Include(e => e.GradeEntries)
+            
+            
+            
+            
             .Where(e => e.StudentId == studentId)
             .OrderBy(e => e.Id)
             .ToListAsync();
