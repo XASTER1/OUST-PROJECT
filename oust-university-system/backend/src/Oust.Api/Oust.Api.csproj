@@ -7,6 +7,8 @@
     <RootNamespace>Oust.Api</RootNamespace>
     <AssemblyName>Oust.Api</AssemblyName>
     <InvariantGlobalization>false</InvariantGlobalization>
+    <!-- خادم صغير: الـserver GC بيحجز كومة كبيرة على قد حدود الكونتينر ويسيب مساحة ضيقة للحفظ -->
+    <ServerGarbageCollection>false</ServerGarbageCollection>
   </PropertyGroup>
 
   <ItemGroup>
