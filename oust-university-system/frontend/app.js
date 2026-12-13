@@ -169,6 +169,26 @@
   function setModeBadge(mode) {
     var badge = document.getElementById('mode-badge');
     var pill = document.getElementById('mode-pill');
+    var old = document.getElementById('api-retry');
+    if (old) old.remove();
+    if (mode === 'api' && Api.offline) {
+      badge.className = 'badge badge-amber';
+      badge.textContent = 'جارٍ الاتصال بالخادم…';
+      var retry = document.createElement('button');
+      retry.type = 'button';
+      retry.id = 'api-retry';
+      retry.className = 'link-btn';
+      retry.style.marginInlineStart = '.5rem';
+      retry.textContent = 'إعادة المحاولة';
+      retry.addEventListener('click', function () {
+        retry.disabled = true;
+        retry.textContent = 'بنجرب…';
+        Api.init().then(setModeBadge);
+      });
+      badge.parentElement.appendChild(retry);
+      if (pill) { pill.className = 'pill demo'; pill.textContent = 'اتصال'; }
+      return;
+    }
     if (mode === 'api') {
       badge.className = 'badge badge-green';
       badge.textContent = 'متصل بالخادم';
@@ -319,11 +339,14 @@
     /* كل عرض بيتبني في حاوية منفصلة، وميتعرضش للشاشة غير لو لسه هو الأحدث
        (يمنع إن عرض قديم تأخر تحميله يمسح صفحة أحدث). */
     var holder = document.createElement('div');
+    holder.className = 'view-holder';
     var fn = VIEWS[view] || VIEWS.dashboard;
     Promise.resolve().then(function () { return fn(holder, state.params); }).then(function () {
       if (token !== state.renderId) return;
       root.innerHTML = '';
-      while (holder.firstChild) root.appendChild(holder.firstChild);
+      /* الحاوية بتتحط نفسها في الصفحة (display:contents) بدل ما ننقل أبنائها،
+         عشان العروض اللي بتحتفظ بـ root وتدوّر على عناصرها بعد الرسم تفضل شغالة. */
+      root.appendChild(holder);
       root.focus();
     }).catch(function (err) {
       if (token !== state.renderId) return;
@@ -492,11 +515,12 @@
 
     /* دكتور / معيد: رصد الدرجات */
     var secs = await Api.schedule();
-    if (!secs.length) { root.innerHTML = '<div class="card empty"><h3>مفيش سكاشن مسندة ليك</h3></div>'; return; }
+    var unit = state.user.role === 'Doctor' ? 'محاضرات' : 'سكاشن';
+    if (!secs.length) { root.innerHTML = '<div class="card empty"><h3>مفيش ' + unit + ' مسندة ليك</h3></div>'; return; }
     var activeId = state.params.sectionId || secs[0].id;
     root.innerHTML =
       '<div class="card" style="margin-bottom:1rem"><div class="row">' +
-        '<label for="sec-select" class="small"><strong>السكشن:</strong></label>' +
+        '<label for="sec-select" class="small"><strong>' + (state.user.role === 'Doctor' ? 'المحاضرة:' : 'السكشن:') + '</strong></label>' +
         '<select id="sec-select" style="max-width:420px">' +
         secs.map(function (s) {
           return '<option value="' + s.id + '"' + (String(s.id) === String(activeId) ? ' selected' : '') + '>' +
@@ -921,15 +945,17 @@
     }
 
     // الدكتور/المعيد: يختار محاضرة أو سكشن ويشوف كشف الحضور
-    var sections = await Api.schedule();
-    var mine = (sections || []);
+    var isDoctor = state.user.role === 'Doctor';
+    var mine = isDoctor ? await Api.lecturesMine() : await Api.schedule();
+    mine = mine || [];
     if (!mine.length) {
-      root.innerHTML = '<div class="card"><div class="muted">مفيش سكاشن مسندة ليك.</div></div>';
+      root.innerHTML = '<div class="card"><div class="muted">مفيش ' + (isDoctor ? 'محاضرات' : 'سكاشن') + ' مسندة ليك.</div></div>';
       return;
     }
 
     var options = mine.map(function (s) {
-      return '<option value="' + s.id + '">' + esc(s.courseCode) + ' — سكشن ' + nf(s.id) + ' (' + esc(s.day) + ')</option>';
+      var kind = isDoctor ? 'محاضرة ' + nf(s.id) : 'سكشن ' + nf(s.id);
+      return '<option value="' + s.id + '">' + esc(s.courseCode) + ' — ' + kind + ' (' + esc(s.day) + ')</option>';
     }).join('');
 
     root.innerHTML =
@@ -942,7 +968,7 @@
 
     async function loadSection() {
       body.innerHTML = '<div class="muted">جارٍ التحميل…</div>';
-      var data = await Api.attendanceSection(select.value);
+      var data = isDoctor ? await Api.attendanceLecture(select.value) : await Api.attendanceSection(select.value);
       var rows = (data.rows || []).map(function (r) {
         return '<tr><td>' + esc(r.code) + '</td><td>' + esc(label(r.fullName)) + '</td>' +
           '<td class="num">' + nf(r.lectureAbsences) + '</td><td class="num">' + nf(r.sectionAbsences) + '</td>' +
@@ -1027,7 +1053,7 @@
 
     document.getElementById('btn-save-settings').addEventListener('click', function () {
       Api.setConfig({
-        base: document.getElementById('api-base').value.trim() || 'http://localhost:5080',
+        base: document.getElementById('api-base').value.trim() || 'https://oust-project-production.up.railway.app',
         mode: document.getElementById('mode-select').value
       });
       document.getElementById('settings-panel').hidden = true;
@@ -1068,10 +1094,7 @@
     var params = new URLSearchParams(location.search);
     var code = params.get('demo');
     if (!code) return null;
-    var pass = /^admin$/i.test(code) ? 'Admin@2026'
-      : /^DR-/i.test(code) ? 'Doctor@2026'
-      : /^TA-/i.test(code) ? 'Ta@2026'
-      : DemoData.tempPasswordFor(code);
+    var pass = DemoData.tempPasswordFor(code);
     return { code: code, pass: pass, view: params.get('view') };
   }
 

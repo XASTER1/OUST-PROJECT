@@ -398,3 +398,6 @@ table.table td.num, table.table th.num { text-align: center; font-variant-numeri
   body { background: #fff; }
   .card { box-shadow: none; border-color: #ccc; }
 }
+
+/* حاوية العرض: ملهاش أي تأثير على التخطيط، بس بتفضل متوصلة بالصفحة */
+.view-holder { display: contents; }

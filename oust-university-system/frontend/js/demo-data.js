@@ -6,10 +6,10 @@
 (function (global) {
   'use strict';
 
-  /* كلمة مرور مؤقتة خاصة بكل طالب: Oust@ + آخر 4 من كوده (مفيش باسورد موحّد) */
+  /* كلمة مرور واحدة لكل حسابات الديمو (طالب/معيد/دكتور/أدمن) */
+  var SHARED_PASSWORD = 'Oust@2026';
   function tempPasswordFor(code) {
-    var text = String(code || '');
-    return 'Oust@' + text.slice(-4);
+    return SHARED_PASSWORD;
   }
   var DEFAULT_PASSWORD = tempPasswordFor('0000');
   var SEMESTER = 'خريف 2026';
@@ -227,18 +227,18 @@
 
   function build() {
     var db = {
-      faculties: [], levels: [], courses: [], sections: [], users: [],
-      students: [], staff: [], enrollments: [], rooms: [], messages: [],
+      faculties: [], levels: [], courses: [], lectures: [], sections: [], users: [],
+      students: [], staff: [], enrollments: [], attendance: [], rooms: [], messages: [],
       semester: SEMESTER, studentsPerLevel: STUDENTS_PER_LEVEL
     };
 
-    var courseId = 0, sectionId = 0, userId = 0, enrollId = 0, msgId = 0;
+    var courseId = 0, lectureId = 0, sectionId = 0, userId = 0, enrollId = 0, msgId = 0;
 
     /* الإدارة */
     var admin = {
       id: ++userId, username: 'admin', fullName: 'إدارة النظام',
       role: 'Admin', email: 'admin@oust.edu.eg', facultyId: null, levelId: null,
-      password: 'Admin@2026', mustChangePassword: false, active: true, code: 'ADMIN-01'
+      password: SHARED_PASSWORD, mustChangePassword: false, active: true, code: 'ADMIN-01'
     };
     db.users.push(admin);
     db.admin = admin;
@@ -251,12 +251,26 @@
 
       /* الهيئة المعاونة */
       var names = STAFF_NAMES[f.code];
+
+      // 5 دكاترة و10 معيدين لكل كلية — نفس أعداد ملف البيانات في الباك إند.
+      var doctorsTarget = 5, tasTarget = 10;
+      while (names.doctors.length < doctorsTarget) {
+        var di = names.doctors.length;
+        var dseed = hash(f.code + '-DR-' + di);
+        names.doctors.push('د. ' + pick(FIRST_NAMES, dseed) + ' ' + pick(FAMILY_NAMES, dseed >>> 7));
+      }
+      while (names.tas.length < tasTarget) {
+        var ti = names.tas.length;
+        var tseed = hash(f.code + '-TA-' + ti);
+        names.tas.push('م. ' + pick(FIRST_NAMES, tseed) + ' ' + pick(FAMILY_NAMES, tseed >>> 7));
+      }
+
       var doctors = [], tas = [];
       names.doctors.forEach(function (name, i) {
         var d = {
           id: ++userId, username: 'DR-' + f.code + '-' + pad(i + 1, 2), fullName: name,
           role: 'Doctor', email: ('dr.' + f.code.toLowerCase() + (i + 1) + '@oust.edu.eg'),
-          facultyId: f.id, levelId: null, password: 'Doctor@2026',
+          facultyId: f.id, levelId: null, password: SHARED_PASSWORD,
           mustChangePassword: false, active: true, code: 'DR-' + f.code + '-' + pad(i + 1, 2)
         };
         db.users.push(d); db.staff.push(d); doctors.push(d);
@@ -265,7 +279,7 @@
         var t = {
           id: ++userId, username: 'TA-' + f.code + '-' + pad(i + 1, 2), fullName: name,
           role: 'Ta', email: ('ta.' + f.code.toLowerCase() + (i + 1) + '@oust.edu.eg'),
-          facultyId: f.id, levelId: null, password: 'Ta@2026',
+          facultyId: f.id, levelId: null, password: SHARED_PASSWORD,
           mustChangePassword: false, active: true, code: 'TA-' + f.code + '-' + pad(i + 1, 2)
         };
         db.users.push(t); db.staff.push(t); tas.push(t);
@@ -287,7 +301,7 @@
         for (var s = 1; s <= STUDENTS_PER_LEVEL; s++) {
           var code = f.code + '-' + lv + '-' + pad(s, 4);
           var seed = hash(code);
-          var fullName = pick(FIRST_NAMES, seed) + ' ' + pick(FAMILY_NAMES, seed >> 5) + ' ' + pick(FAMILY_NAMES, seed >> 11);
+          var fullName = pick(FIRST_NAMES, seed) + ' ' + pick(FAMILY_NAMES, seed >>> 5) + ' ' + pick(FAMILY_NAMES, seed >>> 11);
           var st = {
             id: ++userId, username: code, code: code, fullName: fullName,
             role: 'Student', email: f.code.toLowerCase() + code.split('-')[1] + code.split('-')[2] + '@student.oust.edu.eg',
@@ -319,35 +333,50 @@
           fac.courseCount++;
           db.courses.push(course);
 
-          /* سكشنين لكل مادة */
+          /* محاضرة لكل مادة (الدكتور المسؤول) + سكشنين تابعين ليها (معيد لكل سكشن)،
+             بنفس شكل ملف البيانات في الباك إند: دكتور ← محاضرة ← سكاشن ← تسجيلات. */
+          /* جدول من غير تعارض: محاضرات الفرقة في نفس التوقيت (slot رقم الفرقة) على 5 أيام
+             مختلفة، والسكاشن في توقيت تاني خالص — فمفيش طالب عنده حاجتين في نفس الوقت. */
+          var gi = fac.courseCount - 1;                    /* ترتيب المقرر داخل الكلية */
+          var doc = doctors[idx % doctors.length];
+          var lecSlot = SLOTS[(lv - 1) % SLOTS.length];
+          var lecture = {
+            id: ++lectureId, courseId: cid, courseCode: course.code, courseName: course.nameAr,
+            facultyId: f.id, levelNumber: lv, doctorId: doc.id, doctorName: doc.fullName,
+            day: DAYS[idx % DAYS.length], startTime: lecSlot[0], endTime: lecSlot[1],
+            room: 'مدرج ' + f.code + '-' + (100 + idx), creditHours: course.creditHours
+          };
+          db.lectures.push(lecture);
+
+          var secs = [];
           for (var k = 0; k < 2; k++) {
-            var slot = SLOTS[(idx + k) % SLOTS.length];
-            var day = DAYS[(idx * 2 + k) % DAYS.length];
+            var slot = SLOTS[(lv + k) % SLOTS.length];
+            var day = DAYS[(idx + k) % DAYS.length];
+            var ta = tas[(lv * 5 + idx * 2 + k) % tas.length];
             var sec = {
-              id: ++sectionId, courseId: cid, courseCode: course.code, courseName: course.nameAr,
+              id: ++sectionId, lectureId: lecture.id, courseId: cid,
+              courseCode: course.code, courseName: course.nameAr,
               facultyId: f.id, levelNumber: lv,
-              doctorId: doctors[k % doctors.length].id, doctorName: doctors[k % doctors.length].fullName,
-              taId: tas[k % tas.length].id, taName: tas[k % tas.length].fullName,
+              doctorId: doc.id, doctorName: doc.fullName,
+              taId: ta.id, taName: ta.fullName,
               day: day, startTime: slot[0], endTime: slot[1],
-              room: 'قاعة ' + f.code + '-' + (100 + idx * 10 + k), capacity: 60,
+              room: 'قاعة ' + f.code + '-' + (100 + gi * 10 + k), capacity: 240,
               name: course.code + ' — سكشن ' + (k + 1)
             };
             db.sections.push(sec);
-
-            /* تسجيل الطلاب في السكشن الأول لكل مادة */
-            if (k === 0) {
-              var studentsOfLevel = db.students.filter(function (x) {
-                return x.levelId === level.id;
-              });
-              studentsOfLevel.forEach(function (stu) {
-                db.enrollments.push({
-                  id: ++enrollId, studentId: stu.id, studentCode: stu.code,
-                  sectionId: sec.id, courseId: cid, courseCode: course.code,
-                  semester: SEMESTER, status: 'مُسجَّل'
-                });
-              });
-            }
+            secs.push(sec);
           }
+
+          /* الطلاب بينقسموا على السكشنين بالتساوي، بدل ما سكشن ياخد الكل والتاني يفضل فاضي */
+          var studentsOfLevel = db.students.filter(function (x) { return x.levelId === level.id; });
+          studentsOfLevel.forEach(function (stu, i) {
+            var target = secs[i % secs.length];
+            db.enrollments.push({
+              id: ++enrollId, studentId: stu.id, studentCode: stu.code,
+              sectionId: target.id, courseId: cid, courseCode: course.code,
+              semester: SEMESTER, status: 'مُسجَّل'
+            });
+          });
         });
       }
 
@@ -416,10 +445,11 @@
         deleted: Array.isArray(raw.deleted) ? raw.deleted : [],
         passwords: raw.passwords && typeof raw.passwords === 'object' ? raw.passwords : {},
         grades: raw.grades && typeof raw.grades === 'object' ? raw.grades : {},
-        messages: Array.isArray(raw.messages) ? raw.messages : []
+        messages: Array.isArray(raw.messages) ? raw.messages : [],
+        attendance: Array.isArray(raw.attendance) ? raw.attendance : []
       };
     } catch (e) {
-      return { created: [], deleted: [], passwords: {}, grades: {}, messages: [] };
+      return { created: [], deleted: [], passwords: {}, grades: {}, messages: [], attendance: [] };
     }
   }
 
@@ -443,6 +473,24 @@
       else db.staff.push(user);
     });
 
+    // الرسائل اللي اتكتبت في الديمو بترجع بعد إعادة التحميل — قبل كده كانت بتضيع
+    // فتظهر كأن الإرسال مش شغال.
+    // غياب اتسجّل من الدكتور/المعيد في وضع الديمو — بيرجع بعد إعادة التحميل
+    (delta.attendance || []).forEach(function (rec) {
+      var exists = db.attendance.some(function (a) {
+        return a.studentId === rec.studentId && a.sectionId === rec.sectionId &&
+          a.kind === rec.kind && a.sessionDate === rec.sessionDate;
+      });
+      if (!exists) db.attendance.push(rec);
+    });
+
+    (delta.messages || []).forEach(function (message) {
+      var exists = db.messages.some(function (m) {
+        return m.roomId === message.roomId && m.body === message.body && m.sentAt === message.sentAt;
+      });
+      if (!exists) { message.local = true; db.messages.push(message); }
+    });
+
     Object.keys(delta.passwords).forEach(function (id) {
       db.users.forEach(function (u) { if (String(u.id) === String(id)) u.password = delta.passwords[id]; });
     });
@@ -462,6 +510,7 @@
       if (u.password && u.passwordChanged) delta.passwords[u.id] = u.password;
     });
     delta.messages = (db ? db.messages.filter(function (m) { return m.local; }) : delta.messages);
+    delta.attendance = (db && db.attendance) ? db.attendance.slice() : (delta.attendance || []);
 
     if (db) db.__delta = delta;
     writeDelta(delta);

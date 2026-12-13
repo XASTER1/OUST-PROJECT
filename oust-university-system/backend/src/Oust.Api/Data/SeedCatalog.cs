@@ -14,11 +14,12 @@ public static class SeedCatalog
 {
     public const string Semester = "خريف 2026";
     public const int StudentsPerLevel = 450;
+    // كلمة مرور واحدة لكل الحسابات (ديمو): طلبة ومعيدين ودكاترة وأدمن
     public const string StudentPassword = "Oust@2026";
-    public const string DoctorPassword = "Doctor@2026";
-    public const string TaPassword = "Ta@2026";
+    public const string DoctorPassword = StudentPassword;
+    public const string TaPassword = StudentPassword;
     public const string AdminUsername = "admin";
-    public const string AdminPassword = "Admin@2026";
+    public const string AdminPassword = StudentPassword;
     public const string AdminFullName = "إدارة النظام";
 
     public static readonly string[] FirstNames = new[]
@@ -194,22 +195,22 @@ public static class SeedCatalog
     /// </summary>
     private static readonly StaffSeed[] CoreStaff = new[]
     {
-        new StaffSeed("ENG", "Doctor", "DR-ENG-01", "د. هالة الشاذلي", "Doctor@2026"),
-        new StaffSeed("ENG", "Doctor", "DR-ENG-02", "د. عمرو الحلواني", "Doctor@2026"),
-        new StaffSeed("ENG", "Ta", "TA-ENG-01", "م. طارق منصور", "Ta@2026"),
-        new StaffSeed("ENG", "Ta", "TA-ENG-02", "م. نهى صقر", "Ta@2026"),
-        new StaffSeed("CS", "Doctor", "DR-CS-01", "د. محمد الشناوي", "Doctor@2026"),
-        new StaffSeed("CS", "Doctor", "DR-CS-02", "د. رانيا عبد الحميد", "Doctor@2026"),
-        new StaffSeed("CS", "Ta", "TA-CS-01", "م. كريم الفقي", "Ta@2026"),
-        new StaffSeed("CS", "Ta", "TA-CS-02", "م. مريم السقا", "Ta@2026"),
-        new StaffSeed("BUS", "Doctor", "DR-BUS-01", "د. سامي بركات", "Doctor@2026"),
-        new StaffSeed("BUS", "Doctor", "DR-BUS-02", "د. منى الجندي", "Doctor@2026"),
-        new StaffSeed("BUS", "Ta", "TA-BUS-01", "م. يوسف عرفة", "Ta@2026"),
-        new StaffSeed("BUS", "Ta", "TA-BUS-02", "م. دينا الليثي", "Ta@2026"),
-        new StaffSeed("PHR", "Doctor", "DR-PHR-01", "د. إيمان الغزالي", "Doctor@2026"),
-        new StaffSeed("PHR", "Doctor", "DR-PHR-02", "د. شريف نصار", "Doctor@2026"),
-        new StaffSeed("PHR", "Ta", "TA-PHR-01", "م. حسن الديب", "Ta@2026"),
-        new StaffSeed("PHR", "Ta", "TA-PHR-02", "م. رنا حجازي", "Ta@2026"),
+        new StaffSeed("ENG", "Doctor", "DR-ENG-01", "د. هالة الشاذلي", SeedCatalog.DoctorPassword),
+        new StaffSeed("ENG", "Doctor", "DR-ENG-02", "د. عمرو الحلواني", SeedCatalog.DoctorPassword),
+        new StaffSeed("ENG", "Ta", "TA-ENG-01", "م. طارق منصور", SeedCatalog.TaPassword),
+        new StaffSeed("ENG", "Ta", "TA-ENG-02", "م. نهى صقر", SeedCatalog.TaPassword),
+        new StaffSeed("CS", "Doctor", "DR-CS-01", "د. محمد الشناوي", SeedCatalog.DoctorPassword),
+        new StaffSeed("CS", "Doctor", "DR-CS-02", "د. رانيا عبد الحميد", SeedCatalog.DoctorPassword),
+        new StaffSeed("CS", "Ta", "TA-CS-01", "م. كريم الفقي", SeedCatalog.TaPassword),
+        new StaffSeed("CS", "Ta", "TA-CS-02", "م. مريم السقا", SeedCatalog.TaPassword),
+        new StaffSeed("BUS", "Doctor", "DR-BUS-01", "د. سامي بركات", SeedCatalog.DoctorPassword),
+        new StaffSeed("BUS", "Doctor", "DR-BUS-02", "د. منى الجندي", SeedCatalog.DoctorPassword),
+        new StaffSeed("BUS", "Ta", "TA-BUS-01", "م. يوسف عرفة", SeedCatalog.TaPassword),
+        new StaffSeed("BUS", "Ta", "TA-BUS-02", "م. دينا الليثي", SeedCatalog.TaPassword),
+        new StaffSeed("PHR", "Doctor", "DR-PHR-01", "د. إيمان الغزالي", SeedCatalog.DoctorPassword),
+        new StaffSeed("PHR", "Doctor", "DR-PHR-02", "د. شريف نصار", SeedCatalog.DoctorPassword),
+        new StaffSeed("PHR", "Ta", "TA-PHR-01", "م. حسن الديب", SeedCatalog.TaPassword),
+        new StaffSeed("PHR", "Ta", "TA-PHR-02", "م. رنا حجازي", SeedCatalog.TaPassword),
     };
 
     public static readonly StaffSeed[] Staff = BuildStaff();
@@ -224,8 +225,8 @@ public static class SeedCatalog
         var list = new List<StaffSeed>(CoreStaff);
         foreach (var faculty in Faculties)
         {
-            AddMissing(list, faculty.Code, "Doctor", DoctorsPerFaculty, "DR-", "د. ", "Doctor@2026");
-            AddMissing(list, faculty.Code, "Ta", TasPerFaculty, "TA-", "م. ", "Ta@2026");
+            AddMissing(list, faculty.Code, "Doctor", DoctorsPerFaculty, "DR-", "د. ", SeedCatalog.DoctorPassword);
+            AddMissing(list, faculty.Code, "Ta", TasPerFaculty, "TA-", "م. ", SeedCatalog.TaPassword);
         }
         return list.ToArray();
     }
