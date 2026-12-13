@@ -559,15 +559,10 @@ public sealed class ExcelDataContext
             }
         }
 
-        var lastRow = Math.Max(1, rows.Count + 1);
-        var lastColumn = Math.Max(1, spec.Columns.Count);
-        var range = sheet.Range(1, 1, lastRow, lastColumn);
-
-        if (rows.Count > 0)
-        {
-            range.CreateTable(tableName);
-        }
-
+        // مفيش CreateTable هنا عن قصد: إعادة إنشاء جدول Excel مع كل حفظ هي اللي كانت
+        // بتخلّي ClosedXML يرمي ArgumentOutOfRangeException (Parameter 'id') في
+        // TablePartWriter.GenerateTableParts. الجدول زينة (فلتر وتلوين) والصفوف
+        // والقيم كلها بتتكتب زي ما هي.
         sheet.SheetView.FreezeRows(1);
         return 1;
     }
