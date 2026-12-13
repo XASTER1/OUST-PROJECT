@@ -1,7 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-using Oust.Api.Data;
+using Oust.Api.Data.Excel;
 using Oust.Api.Dtos;
 using Oust.Api.Models;
 using Oust.Api.Services;
@@ -13,11 +12,11 @@ namespace Oust.Api.Controllers;
 [Authorize]
 public class AiController : ControllerBase
 {
-    private readonly AppDbContext _db;
+    private readonly ExcelDataContext _db;
     private readonly AdvisorRequestQueue _queue;
     private readonly IConfiguration _configuration;
 
-    public AiController(AppDbContext db, AdvisorRequestQueue queue, IConfiguration configuration)
+    public AiController(ExcelDataContext db, AdvisorRequestQueue queue, IConfiguration configuration)
     {
         _db = db;
         _queue = queue;
@@ -35,7 +34,7 @@ public class AiController : ControllerBase
         if (request == null || string.IsNullOrWhiteSpace(request.Message))
             return BadRequest(new { message = "اكتب سؤالك." });
 
-        var user = await _db.Users.Include(u => u.Faculty).Include(u => u.Level)
+        var user = await _db.Users
             .FirstOrDefaultAsync(u => u.Id == User.GetUserId());
         if (user == null) return Unauthorized();
 
@@ -105,8 +104,8 @@ public class AiController : ControllerBase
         if (user.Role != UserRole.Student) return context;
 
         var enrollments = await _db.Enrollments
-            .Include(e => e.Section).ThenInclude(s => s.Course).ThenInclude(c => c.Components)
-            .Include(e => e.GradeEntries)
+            
+            
             .Where(e => e.StudentId == user.Id)
             .ToListAsync();
 
@@ -136,4 +135,33 @@ public class AiController : ControllerBase
 
         return context;
     }
+
+    /// <summary>
+    /// السطح الكامل للجزء الذكي: المزوّد الشغال، الموديل، الأدوات اللي المستشار بيستخدمها،
+    /// والجداول اللي بيقرأ منها. ده اللي الواجهة والدوكس بيعتمدوا عليه.
+    /// </summary>
+    [HttpGet("capabilities")]
+    [AllowAnonymous]
+    public IActionResult Capabilities() => Ok(new
+    {
+        provider = HttpContext.RequestServices.GetRequiredService<AiAdvisorRouter>().ActiveProvider,
+        externalEnabled = _configuration.GetValue("Ai:UseExternal", false),
+        model = _configuration["Ai:Model"],
+        timeoutSeconds = _configuration.GetValue("Ai:TimeoutSeconds", 20),
+        tools = new object[]
+        {
+            new { name = "courses.list", description = "مقررات الكلية/الفرقة", tables = new[] { "Courses", "GradeComponents" } },
+            new { name = "courses.prerequisites", description = "المتطلب السابق للمقرر", tables = new[] { "Courses" } },
+            new { name = "grades.student", description = "درجات الطالب ومعدله", tables = new[] { "Enrollments", "GradeEntries", "GradeComponents" } },
+            new { name = "schedule.student", description = "جدول الطالب", tables = new[] { "Sections", "Enrollments" } },
+            new { name = "plan.suggest", description = "اقتراح مواد الترم الجاي حسب المتطلبات", tables = new[] { "Courses", "Enrollments" } },
+            new { name = "faq.policy", description = "سياسات الجامعة (الحد الأقصى للساعات، الغياب)", tables = Array.Empty<string>() }
+        },
+        endpoints = new[]
+        {
+            "POST /api/ai/ask",
+            "GET /api/ai/capabilities"
+        },
+        notes = "المستشار المحلي (rule-based) شغال من غير أي مفتاح. المزوّد الخارجي بيتفعّل بـAi:UseExternal=true وAi:ApiKey."
+    });
 }

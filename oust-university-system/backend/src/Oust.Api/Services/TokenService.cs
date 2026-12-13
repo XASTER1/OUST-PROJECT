@@ -14,6 +14,9 @@ public class JwtOptions
     public int ExpiryHours { get; set; } = 12;
 }
 
+/// <summary>نتيجة إنشاء التوكن: التوكن نفسه + معرّفه (jti) + وقت الانتهاء، عشان الجلسة تتسجل في قاعدة البيانات.</summary>
+public sealed record TokenResult(string Token, string Jti, DateTime ExpiresAt);
+
 /// <summary>إنشاء توكن JWT فيه الدور والكلية والفرقة، عشان الـauthorization يشتغل على السيرفر.</summary>
 public class TokenService
 {
@@ -21,12 +24,15 @@ public class TokenService
 
     public TokenService(JwtOptions options) => _options = options;
 
-    public string CreateToken(AppUser user)
+    public TokenResult CreateToken(AppUser user)
     {
+        var jti = Guid.NewGuid().ToString("N");
+        var expires = DateTime.UtcNow.AddHours(_options.ExpiryHours);
+
         var claims = new List<Claim>
         {
             new(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
-            new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString("N")),
+            new(JwtRegisteredClaimNames.Jti, jti),
             new(ClaimTypes.NameIdentifier, user.Id.ToString()),
             new(ClaimTypes.Name, user.Username),
             new(ClaimTypes.Role, user.Role.ToString()),
@@ -42,9 +48,9 @@ public class TokenService
             audience: _options.Audience,
             claims: claims,
             notBefore: DateTime.UtcNow,
-            expires: DateTime.UtcNow.AddHours(_options.ExpiryHours),
+            expires: expires,
             signingCredentials: credentials);
 
-        return new JwtSecurityTokenHandler().WriteToken(token);
+        return new TokenResult(new JwtSecurityTokenHandler().WriteToken(token), jti, expires);
     }
 }

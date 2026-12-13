@@ -1,7 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-using Oust.Api.Data;
+using Oust.Api.Data.Excel;
 using Oust.Api.Dtos;
 using Oust.Api.Models;
 using Oust.Api.Services;
@@ -13,9 +12,9 @@ namespace Oust.Api.Controllers;
 [Authorize]
 public class SectionsController : ControllerBase
 {
-    private readonly AppDbContext _db;
+    private readonly ExcelDataContext _db;
 
-    public SectionsController(AppDbContext db) => _db = db;
+    public SectionsController(ExcelDataContext db) => _db = db;
 
     /// <summary>سكاشن المستخدم: الطالب بيشوف سكاشنه، والدكتور/المعيد سكاشنهم، والإدارة كل السكاشن.</summary>
     [HttpGet("mine")]
@@ -30,22 +29,22 @@ public class SectionsController : ControllerBase
             sections = await _db.Enrollments
                 .Where(e => e.StudentId == userId)
                 .Select(e => e.Section)
-                .Include(s => s.Course)
-                .Include(s => s.Doctor)
-                .Include(s => s.TeachingAssistant)
+                
+                
+                
                 .ToListAsync();
         }
         else if (role == UserRole.Admin)
         {
             sections = await _db.Sections
-                .Include(s => s.Course).Include(s => s.Doctor).Include(s => s.TeachingAssistant)
+                
                 .OrderBy(s => s.Id)
                 .ToListAsync();
         }
         else
         {
             sections = await _db.Sections
-                .Include(s => s.Course).Include(s => s.Doctor).Include(s => s.TeachingAssistant)
+                
                 .Where(s => role == UserRole.Doctor ? s.DoctorId == userId : s.TaId == userId)
                 .OrderBy(s => s.Id)
                 .ToListAsync();
@@ -64,9 +63,9 @@ public class SectionsController : ControllerBase
         var role = User.GetRole();
 
         var section = await _db.Sections
-            .Include(s => s.Course).ThenInclude(c => c.Components)
-            .Include(s => s.Doctor)
-            .Include(s => s.TeachingAssistant)
+            
+            
+            
             .FirstOrDefaultAsync(s => s.Id == id);
 
         if (section == null || section.Course == null)
@@ -76,8 +75,8 @@ public class SectionsController : ControllerBase
             return Forbid();
 
         var enrollments = await _db.Enrollments
-            .Include(e => e.Student)
-            .Include(e => e.GradeEntries)
+            
+            
             .Where(e => e.SectionId == id)
             .OrderBy(e => e.Student.Username)
             .ToListAsync();

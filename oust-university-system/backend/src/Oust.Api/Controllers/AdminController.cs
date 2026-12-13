@@ -1,7 +1,8 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 using Oust.Api.Data;
+using Oust.Api.Data.Excel;
+using Oust.Api.DataStructures;
 using Oust.Api.Dtos;
 using Oust.Api.Models;
 using Oust.Api.Services;
@@ -17,12 +18,12 @@ namespace Oust.Api.Controllers;
 [Authorize(Roles = "Admin")]
 public class AdminController : ControllerBase
 {
-    private readonly AppDbContext _db;
+    private readonly ExcelDataContext _db;
     private readonly PasswordService _passwords;
     private readonly SessionDirectory _sessions;
     private readonly SectionWaitingList _waitingList;
 
-    public AdminController(AppDbContext db, PasswordService passwords, SessionDirectory sessions, SectionWaitingList waitingList)
+    public AdminController(ExcelDataContext db, PasswordService passwords, SessionDirectory sessions, SectionWaitingList waitingList)
     {
         _db = db;
         _passwords = passwords;
@@ -56,14 +57,19 @@ public class AdminController : ControllerBase
         if (pageSize < 1 || pageSize > 200) pageSize = 25;
 
         var query = _db.Users
-            .Include(u => u.Faculty)
-            .Include(u => u.Level)
+            
+            
             .Where(u => u.Role == UserRole.Student || u.Role == UserRole.Doctor || u.Role == UserRole.Ta);
 
         if (!string.IsNullOrWhiteSpace(q))
         {
+            // بحث مطبّع: بيتجاهل التشكيل واختلاف الألف/التاء المربوطة/الياء،
+            // وبيقبل أكتر من كلمة بأي ترتيب (اسم + رقم جامعي في نفس الخانة).
             var term = q.Trim();
-            query = query.Where(u => u.Username.Contains(term) || u.FullName.Contains(term));
+            var raw = query.ToList();
+            var matches = raw.Where(u => ArabicSearch.Matches(u.Username, term) || ArabicSearch.Matches(u.FullName, term)
+                                         || ArabicSearch.Matches(u.Email, term)).ToList();
+            query = matches.AsQueryable();
         }
         if (facultyId.HasValue) query = query.Where(u => u.FacultyId == facultyId.Value);
         if (levelId.HasValue) query = query.Where(u => u.LevelId == levelId.Value);
@@ -94,14 +100,17 @@ public class AdminController : ControllerBase
     [HttpPost("users")]
     public async Task<IActionResult> CreateUser([FromBody] CreateUserRequest request)
     {
-        if (request == null || string.IsNullOrWhiteSpace(request.FullName))
-            return BadRequest(new { message = "الاسم مطلوب." });
+        if (request == null) return BadRequest(new { message = "طلب غير صالح." });
 
-        var faculty = await _db.Faculties.FirstOrDefaultAsync(f => f.Id == request.FacultyId);
-        if (faculty == null) return BadRequest(new { message = "الكلية مطلوبة." });
+        // التحقق من المدخلات قبل أي كتابة: الاسم، الدور، الكلية، الفرقة، الكود.
+        var nameProblem = DataValidation.NameProblem(request.FullName);
+        if (nameProblem != null) return BadRequest(new { message = nameProblem });
 
         if (!Enum.TryParse<UserRole>(request.Role ?? "Student", true, out var role) || role == UserRole.Admin)
             return BadRequest(new { message = "الدور غير صالح." });
+
+        var faculty = await _db.Faculties.FirstOrDefaultAsync(f => f.Id == request.FacultyId);
+        if (faculty == null) return BadRequest(new { message = "الكلية مطلوبة." });
 
         Level level = null;
         if (role == UserRole.Student)
@@ -114,22 +123,20 @@ public class AdminController : ControllerBase
         var username = (request.Code ?? string.Empty).Trim();
         if (username.Length == 0)
         {
-            var prefix = role == UserRole.Student
-                ? $"{faculty.Code}-{level.Number}-"
-                : (role == UserRole.Doctor ? $"DR-{faculty.Code}-" : $"TA-{faculty.Code}-");
-
-            var existing = await _db.Users.CountAsync(u => u.Username.StartsWith(prefix));
-            var next = existing + 1;
-            do
-            {
-                username = prefix + (role == UserRole.Student ? next.ToString("0000") : next.ToString("00"));
-                next++;
-            } while (await _db.Users.AnyAsync(u => u.Username == username));
+            // الكود بيتولّد بنمط الدور نفسه: طالب CS-1-0001، دكتور DR-CS-01، معيد TA-CS-01.
+            username = NextCode(role, faculty.Code, level?.Number);
         }
-        else if (await _db.Users.AnyAsync(u => u.Username == username))
+        else
         {
-            return BadRequest(new { message = "الكود مستخدم بالفعل." });
+            var codeProblem = DataValidation.CodeProblem(username, role);
+            if (codeProblem != null) return BadRequest(new { message = codeProblem });
+            if (await _db.Users.AnyAsync(u => u.Username == username))
+                return BadRequest(new { message = "الكود مستخدم بالفعل." });
         }
+
+        var email = username.ToLowerInvariant() + "@oust.edu.eg";
+        var emailProblem = DataValidation.EmailProblem(email);
+        if (emailProblem != null) return BadRequest(new { message = emailProblem });
 
         var plainPassword = role == UserRole.Student
             ? SeedCatalog.StudentPassword
@@ -139,7 +146,7 @@ public class AdminController : ControllerBase
         {
             Username = username,
             FullName = request.FullName.Trim(),
-            Email = username.ToLowerInvariant() + "@oust.edu.eg",
+            Email = email,
             PasswordHash = _passwords.Hash(plainPassword),
             Role = role,
             FacultyId = faculty.Id,
@@ -151,7 +158,35 @@ public class AdminController : ControllerBase
         _db.Users.Add(user);
         await _db.SaveChangesAsync();
 
-        return Ok(new { id = user.Id, code = user.Username, fullName = user.FullName });
+        return Ok(new { id = user.Id, code = user.Username, fullName = user.FullName, role = user.Role.ToString() });
+    }
+
+    /// <summary>
+    /// كود جديد فريد لنفس الدور: بيعدّ الموجود بنفس البادئة ويزوّد، وبيتحقق من عدم التكرار
+    /// في كل المستخدمين (مش الطلاب بس) — ده اللي كان بيخلي الدكتور والمعيد يتعملوا بكود طالب.
+    /// </summary>
+    private string NextCode(UserRole role, string facultyCode, int? levelNumber)
+    {
+        var prefix = role switch
+        {
+            UserRole.Student => $"{facultyCode}-{levelNumber ?? 1}-",
+            UserRole.Doctor => $"DR-{facultyCode}-",
+            UserRole.Ta => $"TA-{facultyCode}-",
+            _ => facultyCode + "-"
+        };
+
+        var existing = _db.Users.Where(u => u.Username.StartsWith(prefix)).Select(u => u.Username).ToList();
+        var next = existing.Count + 1;
+        var taken = _db.Users.Select(u => u.Username).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        string candidate;
+        do
+        {
+            candidate = prefix + (role == UserRole.Student ? next.ToString("0000") : next.ToString("00"));
+            next++;
+        } while (taken.Contains(candidate));
+
+        return candidate;
     }
 
     [HttpDelete("users/{id:int}")]
@@ -189,14 +224,20 @@ public class AdminController : ControllerBase
         if (request == null || string.IsNullOrWhiteSpace(request.NewPassword) || request.NewPassword.Length < 8)
             return BadRequest(new { message = "كلمة المرور الجديدة لازم 8 حروف على الأقل." });
 
-        var hash = _passwords.Hash(request.NewPassword);
-        var updated = await _db.Users
-            .Where(u => u.Role == UserRole.Student && u.LevelId == id)
-            .ExecuteUpdateAsync(setters => setters
-                .SetProperty(u => u.PasswordHash, hash)
-                .SetProperty(u => u.MustChangePassword, true));
+        var strength = PasswordPolicy.Check(request.NewPassword);
+        if (!strength.Ok) return BadRequest(new { message = strength.Message });
 
-        return Ok(new { updated });
+        var hash = _passwords.Hash(request.NewPassword);
+        var students = _db.Users.Where(u => u.Role == UserRole.Student && u.LevelId == id).ToList();
+        foreach (var student in students)
+        {
+            student.PasswordHash = hash;
+            student.MustChangePassword = true;
+            _db.Users.Update(student);
+        }
+
+        await _db.SaveChangesAsync();
+        return Ok(new { updated = students.Count });
     }
 
     // ======================================================================
@@ -223,7 +264,7 @@ public class AdminController : ControllerBase
     {
         if (take < 1 || take > 500) take = 50;
 
-        var query = _db.Users.Include(u => u.Faculty).Include(u => u.Level)
+        var query = _db.Users
             .Where(u => u.Role == UserRole.Student);
         if (facultyId.HasValue) query = query.Where(u => u.FacultyId == facultyId.Value);
 
@@ -234,7 +275,7 @@ public class AdminController : ControllerBase
         return Ok(new
         {
             total = students.Count,
-            returned = Math.Min(take, students.Length),
+            returned = Math.Min(take, students.Count),
             sort = new
             {
                 algorithm = stats.Algorithm,
@@ -286,7 +327,7 @@ public class AdminController : ControllerBase
         UserRowDto row = null;
         if (index >= 0)
         {
-            var student = await _db.Users.Include(u => u.Faculty).Include(u => u.Level)
+            var student = await _db.Users
                 .FirstOrDefaultAsync(u => u.Username == target);
             if (student != null)
             {
@@ -315,6 +356,44 @@ public class AdminController : ControllerBase
             binary = new { index, comparisons = binaryComparisons, elapsedMs = Math.Round(binaryWatch.Elapsed.TotalMilliseconds, 4) },
             linear = new { index = linearIndex, comparisons = linearComparisons, elapsedMs = Math.Round(linearWatch.Elapsed.TotalMilliseconds, 4) }
         });
+    }
+
+    /// <summary>كتابة فورية لملف Excel (بدل انتظار الحفظ في الخلفية) — مفيدة بعد عمليات كبيرة.</summary>
+    [HttpPost("flush")]
+    public IActionResult Flush() => Ok(new { written = _db.Flush(), file = Path.GetFileName(_db.FilePath) });
+
+    /// <summary>فحص صفوف الملف: بيرجّع الصفوف الغلط بس. مع ?fix=true بيشيلها ويسجلها في Data.</summary>
+    [HttpGet("data-audit")]
+    public IActionResult DataAudit([FromQuery] bool fix = false)
+    {
+        var report = DataValidation.Audit(_db, fix);
+        return Ok(new
+        {
+            checkedRows = report.Checked,
+            issues = report.Issues.Select(i => new { table = i.Table, id = i.Id, key = i.Key, problem = i.Problem }),
+            issueCount = report.Issues.Count,
+            fixedCount = report.Fixed
+        });
+    }
+
+    /// <summary>آخر سطور سجل البيانات (شيت Data) — كل إضافة/تعديل/حذف بمين وامتى.</summary>
+    [HttpGet("data-log")]
+    public IActionResult DataLog([FromQuery] int take = 50)
+    {
+        if (take < 1 || take > 500) take = 50;
+        return Ok(_db.Data.OrderByDescending(d => d.Id).Take(take).Select(d => new
+        {
+            id = d.Id,
+            at = d.EventAt,
+            table = d.TableName,
+            recordId = d.RecordId,
+            action = d.Action,
+            field = d.FieldName,
+            oldValue = d.OldValue,
+            newValue = d.NewValue,
+            actorId = d.ActorUserId,
+            actorRole = d.ActorRole
+        }));
     }
 
     /// <summary>قائمة انتظار سكشن وصل للحد الأقصى (طابور دائري).</summary>

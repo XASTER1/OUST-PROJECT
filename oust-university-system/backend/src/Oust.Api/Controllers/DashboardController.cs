@@ -1,7 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-using Oust.Api.Data;
+using Oust.Api.Data.Excel;
 using Oust.Api.Dtos;
 using Oust.Api.Models;
 using Oust.Api.Services;
@@ -13,10 +12,10 @@ namespace Oust.Api.Controllers;
 [Authorize]
 public class DashboardController : ControllerBase
 {
-    private readonly AppDbContext _db;
+    private readonly ExcelDataContext _db;
     private readonly IConfiguration _configuration;
 
-    public DashboardController(AppDbContext db, IConfiguration configuration)
+    public DashboardController(ExcelDataContext db, IConfiguration configuration)
     {
         _db = db;
         _configuration = configuration;
@@ -26,7 +25,7 @@ public class DashboardController : ControllerBase
     public async Task<ActionResult<DashboardDto>> Get()
     {
         var userId = User.GetUserId();
-        var user = await _db.Users.Include(u => u.Faculty).Include(u => u.Level)
+        var user = await _db.Users
             .FirstOrDefaultAsync(u => u.Id == userId);
         if (user == null) return Unauthorized();
 
@@ -53,9 +52,9 @@ public class DashboardController : ControllerBase
     private async Task FillStudentAsync(DashboardDto dashboard, AppUser student)
     {
         var enrollments = await _db.Enrollments
-            .Include(e => e.Section).ThenInclude(s => s.Course).ThenInclude(c => c.Components)
-            .Include(e => e.Section).ThenInclude(s => s.Doctor)
-            .Include(e => e.GradeEntries)
+            
+            
+            
             .Where(e => e.StudentId == student.Id)
             .ToListAsync();
 
@@ -94,8 +93,8 @@ public class DashboardController : ControllerBase
     private async Task FillStaffAsync(DashboardDto dashboard, AppUser staff)
     {
         var sections = await _db.Sections
-            .Include(s => s.Course)
-            .Include(s => s.Enrollments)
+            
+            
             .Where(s => staff.Role == UserRole.Doctor ? s.DoctorId == staff.Id : s.TaId == staff.Id)
             .ToListAsync();
 

@@ -1,7 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-using Oust.Api.Data;
+using Oust.Api.Data.Excel;
 using Oust.Api.Dtos;
 using Oust.Api.Models;
 using Oust.Api.Services;
@@ -13,10 +12,10 @@ namespace Oust.Api.Controllers;
 [Authorize]
 public class ChatController : ControllerBase
 {
-    private readonly AppDbContext _db;
+    private readonly ExcelDataContext _db;
     private readonly ChatHistoryCache _cache;
 
-    public ChatController(AppDbContext db, ChatHistoryCache cache)
+    public ChatController(ExcelDataContext db, ChatHistoryCache cache)
     {
         _db = db;
         _cache = cache;
@@ -31,7 +30,7 @@ public class ChatController : ControllerBase
         if (user == null) return Unauthorized();
 
         var query = _db.ChatRooms
-            .Include(r => r.Messages).ThenInclude(m => m.Sender)
+            
             .AsQueryable();
 
         if (user.Role == UserRole.Student)
@@ -88,7 +87,7 @@ public class ChatController : ControllerBase
         }
 
         var messages = await _db.ChatMessages
-            .Include(m => m.Sender)
+            
             .Where(m => m.RoomId == id)
             .OrderByDescending(m => m.SentAt).ThenByDescending(m => m.Id)
             .Take(ChatHistoryCache.CapacityPerRoom)

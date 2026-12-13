@@ -1,7 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
-using Microsoft.EntityFrameworkCore;
-using Oust.Api.Data;
+using Oust.Api.Data.Excel;
 using Oust.Api.Dtos;
 using Oust.Api.Models;
 using Oust.Api.Services;
@@ -15,9 +14,9 @@ namespace Oust.Api.Hubs;
 [Authorize]
 public class ChatHub : Hub
 {
-    private readonly AppDbContext _db;
+    private readonly ExcelDataContext _db;
 
-    public ChatHub(AppDbContext db) => _db = db;
+    public ChatHub(ExcelDataContext db) => _db = db;
 
     public Task JoinRoom(int roomId) =>
         Groups.AddToGroupAsync(Context.ConnectionId, RoomGroup(roomId));

@@ -116,7 +116,9 @@
       }
       if (String(next || '').length < 8) return Promise.reject(fail('كلمة المرور الجديدة لازم 8 حروف على الأقل.', 400));
       currentUser.password = next;
+      currentUser.passwordChanged = true;
       currentUser.mustChangePassword = false;
+      global.DemoData.save(Demo.db());
       return delay({ ok: true });
     },
 
@@ -339,21 +341,13 @@
         senderName: u.fullName, senderRole: u.role, body: body,
         sentAt: new Date().toISOString().slice(0, 19)
       };
+      msg.local = true;
       db.messages.push(msg);
+      global.DemoData.save(db);
       return delay({
         id: msg.id, roomId: msg.roomId, senderId: msg.senderId, senderName: msg.senderName,
         senderRole: msg.senderRole, body: msg.body, sentAt: msg.sentAt, mine: true
       }, 60);
-    },
-
-    benchmark: function (kind, query) {
-      if (this.mode !== 'api') return Promise.reject(new Error('demo mode'));
-      var qs = query ? '?' + Object.keys(query).map(function (k) { return k + '=' + encodeURIComponent(query[k]); }).join('&') : '';
-      return request('/api/benchmarks/' + kind + qs);
-    },
-    structures: function (kind) {
-      if (this.mode !== 'api') return Promise.reject(new Error('demo mode'));
-      return request('/api/structures/' + kind);
     },
     askAi: function (message) {
       var db = Demo.db(), u = currentUser;
@@ -370,16 +364,40 @@
       var lvl = null;
       db.levels.forEach(function (l) { if (l.id === Number(payload.levelId)) lvl = l; });
       if (!fac) return Promise.reject(fail('الكلية مطلوبة.', 400));
-      var code = payload.code || (fac.code + '-' + (lvl ? lvl.number : 1) + '-' + String(db.students.length + 1).padStart(4, '0'));
+
+      var role = payload.role || 'Student';
+      if (role === 'Admin') return Promise.reject(fail('الدور غير صالح.', 400));
+      if (role === 'Student' && !lvl) return Promise.reject(fail('الفرقة مطلوبة للطالب.', 400));
+
+      var fullName = String(payload.fullName || '').trim();
+      if (fullName.length < 3) return Promise.reject(fail('الاسم مطلوب (3 حروف على الأقل).', 400));
+
+      // الكود بيتولّد بنمط الدور: طالب CS-1-0001 / دكتور DR-CS-01 / معيد TA-CS-01.
+      // ده كان بياخد نمط الطالب لكل الأدوار، فالدكتور والمعيد كانوا بيتصادموا مع كود طالب.
+      var code = String(payload.code || '').trim();
+      if (!code) {
+        code = nextDemoCode(db, role, fac.code, lvl ? lvl.number : 1);
+      } else if (db.users.some(function (u) { return String(u.username).toLowerCase() === code.toLowerCase(); })) {
+        return Promise.reject(fail('الكود مستخدم بالفعل.', 400));
+      }
+
+      var maxId = db.users.reduce(function (max, u) { return Math.max(max, Number(u.id) || 0); }, 0);
       var user = {
-        id: db.users.length + 1, username: code, code: code, fullName: payload.fullName,
-        role: payload.role || 'Student', facultyId: fac.id, levelId: lvl ? lvl.id : null,
-        levelNumber: lvl ? lvl.number : null, password: global.DemoData.tempPasswordFor(code),
-        mustChangePassword: true, active: true, gpa: 0
+        id: maxId + 1, username: code, code: code, fullName: fullName,
+        email: code.toLowerCase() + '@oust.edu.eg',
+        role: role, facultyId: fac.id, levelId: role === 'Student' ? lvl.id : null,
+        levelNumber: role === 'Student' ? lvl.number : null,
+        password: role === 'Student'
+          ? global.DemoData.tempPasswordFor(code)
+          : (role === 'Doctor' ? 'Doctor@2026' : 'Ta@2026'),
+        mustChangePassword: role === 'Student', active: true, gpa: 0, created: true
       };
+
       db.users.push(user);
-      if (user.role === 'Student') db.students.push(user);
-      return delay({ id: user.id, code: code, fullName: user.fullName }, 80);
+      if (role === 'Student') db.students.push(user); else db.staff.push(user);
+      global.DemoData.save(db);
+
+      return delay({ id: user.id, code: code, fullName: user.fullName, role: role }, 80);
     },
 
     deleteUser: function (id) {
@@ -388,8 +406,12 @@
       db.users.forEach(function (u, i) { if (u.id === Number(id)) idx = i; });
       if (idx < 0) return Promise.reject(fail('المستخدم غير موجود.', 404));
       if (db.users[idx].role === 'Admin') return Promise.reject(fail('لا يمكن حذف حساب الإدارة.', 400));
+      db.deletedIds = db.deletedIds || [];
+      db.deletedIds.push(Number(id));
       db.users.splice(idx, 1);
       db.students = db.students.filter(function (s) { return s.id !== Number(id); });
+      db.staff = db.staff.filter(function (s) { return s.id !== Number(id); });
+      global.DemoData.save(db);
       return delay({ ok: true });
     },
 
@@ -424,6 +446,29 @@
   };
 
   /* ------------------------- مساعدات الديمو ------------------------- */
+
+  /// كود جديد فريد لنفس الدور — نفس منطق السيرفر (AdminController.NextCode).
+  function nextDemoCode(db, role, facultyCode, levelNumber) {
+    var prefix = role === 'Student'
+      ? facultyCode + '-' + levelNumber + '-'
+      : (role === 'Doctor' ? 'DR-' + facultyCode + '-' : 'TA-' + facultyCode + '-');
+
+    var taken = {};
+    db.users.forEach(function (u) { taken[String(u.username).toUpperCase()] = true; });
+
+    var used = db.users.filter(function (u) {
+      return String(u.username).toUpperCase().indexOf(prefix.toUpperCase()) === 0;
+    }).length;
+
+    var next = used + 1;
+    var candidate;
+    do {
+      candidate = prefix + (role === 'Student' ? String(next).padStart(4, '0') : String(next).padStart(2, '0'));
+      next++;
+    } while (taken[candidate.toUpperCase()]);
+
+    return candidate;
+  }
 
   function uniq(arr) {
     var seen = {}, out = [];
@@ -609,15 +654,6 @@
       return this.mode === 'api'
         ? request('/api/chat/rooms/' + roomId + '/messages', { method: 'POST', body: { body: body } })
         : Demo.sendMessage(roomId, body);
-    },
-    benchmark: function (kind, query) {
-      if (this.mode !== 'api') return Promise.reject(new Error('demo mode'));
-      var qs = query ? '?' + Object.keys(query).map(function (k) { return k + '=' + encodeURIComponent(query[k]); }).join('&') : '';
-      return request('/api/benchmarks/' + kind + qs);
-    },
-    structures: function (kind) {
-      if (this.mode !== 'api') return Promise.reject(new Error('demo mode'));
-      return request('/api/structures/' + kind);
     },
     askAi: function (message) {
       return this.mode === 'api' ? request('/api/ai/ask', { method: 'POST', body: { message: message } }) : Demo.askAi(message);

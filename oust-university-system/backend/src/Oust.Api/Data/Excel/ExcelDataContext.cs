@@ -1,0 +1,650 @@
+using ClosedXML.Excel;
+using Oust.Api.Models;
+
+namespace Oust.Api.Data.Excel;
+
+/// <summary>
+/// طبقة البيانات الجديدة: كل الجداول في الذاكرة، والمصدر الدائم هو ملف Excel واحد.
+///
+/// - عند التشغيل: الملف بيتقرأ مرة واحدة، وكل الجداول بتتحوّل لكيانات مربوطة ببعضها.
+/// - أي Add/Remove بيعدّل الذاكرة فورًا.
+/// - SaveChanges بيكتب الشيتات اللي اتغيّرت، وبيضيف سطر في شيت Data لكل إضافة/تعديل/حذف.
+/// - الملف نفسه هو قاعدة البيانات: مفيش SQL Server ولا EF.
+///
+/// ملاحظة معمارية مقصودة: التخزين في الذاكرة بعملية واحدة (single process)،
+/// فالحفظ متسلسل بقفل واحد. ده مناسب لنظام الكلية بحجمه الحالي، ومش مناسب لتشغيل
+/// أكتر من نسخة من الـAPI على نفس الملف.
+/// </summary>
+public sealed class ExcelDataContext
+{
+    private readonly object _gate = new();
+    private readonly ILogger _logger;
+    private readonly ExcelEncryption _crypto;
+    private readonly string _path;
+    private XLWorkbook _workbook;
+    private Dictionary<string, Dictionary<int, string[]>> _snapshot = new();
+    private bool _dirty;
+    private int _pendingChanges;
+
+    public ExcelDataContext(IConfiguration configuration, ILogger<ExcelDataContext> logger, ExcelEncryption crypto)
+    {
+        _logger = logger;
+        _crypto = crypto;
+        _path = ResolvePath(configuration["Excel:Path"] ?? "Data/OUST-University-System-DataStore.xlsx");
+
+        _workbook = OpenOrCreate(_path);
+
+        Faculties = Track(ExcelEntityMap.Faculties());
+        Levels = Track(ExcelEntityMap.Levels());
+        Users = Track(ExcelEntityMap.Users());
+        Courses = Track(ExcelEntityMap.Courses());
+        GradeComponents = Track(ExcelEntityMap.GradeComponents());
+        Sections = Track(ExcelEntityMap.Sections());
+        Enrollments = Track(ExcelEntityMap.Enrollments());
+        GradeEntries = Track(ExcelEntityMap.GradeEntries());
+        ChatRooms = Track(ExcelEntityMap.ChatRooms());
+        ChatMessages = Track(ExcelEntityMap.ChatMessages());
+        Data = Track(ExcelEntityMap.Data());
+        LoginSessions = Track(ExcelEntityMap.LoginSessions());
+
+        LoadAll();
+        WireGraph();
+        TakeSnapshot();
+    }
+
+    public ExcelTable<Faculty> Faculties { get; }
+    public ExcelTable<Level> Levels { get; }
+    public ExcelTable<AppUser> Users { get; }
+    public ExcelTable<Course> Courses { get; }
+    public ExcelTable<GradeComponent> GradeComponents { get; }
+    public ExcelTable<Section> Sections { get; }
+    public ExcelTable<Enrollment> Enrollments { get; }
+    public ExcelTable<GradeEntry> GradeEntries { get; }
+    public ExcelTable<ChatRoom> ChatRooms { get; }
+    public ExcelTable<ChatMessage> ChatMessages { get; }
+    public ExcelTable<DataLogEntry> Data { get; }
+    public ExcelTable<LoginSession> LoginSessions { get; }
+
+    public string FilePath => _path;
+
+    /// <summary>مين بيعمل التغيير — بيتحدد من التوكن في كل طلب، وبيتكتب في سجل Data.</summary>
+    public int? ActorUserId { get; set; }
+    public string ActorRole { get; set; } = "System";
+
+    /// <summary>وقت التهيئة الأولية بنكتب سطر واحد بس في السجل بدل آلاف السطور.</summary>
+    public bool SuppressLog { get; set; }
+
+    /// <summary>وقت التهيئة الأولية بنوقف الحفظ التلقائي عشان مايكتبش نص بيانات.</summary>
+    public bool AutoSavePaused { get; set; }
+
+    /// <summary>لو true، التسجيل في شيت Data بيرجع شغال بعد أول حفظ (مستخدم في التهيئة الأولية).</summary>
+    public bool ClearSuppressAfterFlush { get; set; }
+
+    private ExcelTable<T> Track<T>(SheetSpec<T> spec) where T : class, new()
+    {
+        var table = new ExcelTable<T>(spec);
+        table.OnAdded = OnAdded;
+        return table;
+    }
+
+    // ------------------------------- التحميل -------------------------------
+
+    private static string ResolvePath(string configured)
+    {
+        if (Path.IsPathRooted(configured)) return configured;
+
+        // الأفضلية لمجلد المشروع (content root) عشان الملف اللي بيتعدّل هو نفسه اللي في الريبو،
+        // وبعده مجلد التشغيل لو المشروع اتنشر لوحده.
+        var fromContentRoot = Path.Combine(Directory.GetCurrentDirectory(), configured);
+        if (File.Exists(fromContentRoot)) return fromContentRoot;
+
+        var fromBinary = Path.Combine(AppContext.BaseDirectory, configured);
+        if (File.Exists(fromBinary)) return fromBinary;
+
+        return fromContentRoot;
+    }
+
+    private XLWorkbook OpenOrCreate(string path)
+    {
+        if (File.Exists(path))
+        {
+            _logger.LogInformation("تحميل قاعدة البيانات من {Path}", path);
+            return new XLWorkbook(path);
+        }
+
+        var directory = Path.GetDirectoryName(path);
+        if (!string.IsNullOrEmpty(directory) && !Directory.Exists(directory)) Directory.CreateDirectory(directory);
+
+        _logger.LogWarning("ملف البيانات مش موجود ({Path}) — هيتعمل ملف جديد وهتتملى البيانات الأساسية.", path);
+        var workbook = new XLWorkbook();
+        workbook.AddWorksheet("README");
+        return workbook;
+    }
+
+    private void LoadAll()
+    {
+        LoadTable(Faculties);
+        LoadTable(Levels);
+        LoadTable(Users);
+        LoadTable(Courses);
+        LoadTable(GradeComponents);
+        LoadTable(Sections);
+        LoadTable(Enrollments);
+        LoadTable(GradeEntries);
+        LoadTable(ChatRooms);
+        LoadTable(ChatMessages);
+        LoadTable(Data);
+        LoadTable(LoginSessions);
+    }
+
+    private void LoadTable<T>(ExcelTable<T> table) where T : class, new()
+    {
+        var spec = table.Spec;
+        if (!_workbook.Worksheets.TryGetWorksheet(spec.Sheet, out var sheet))
+        {
+            table.Load(Array.Empty<T>());
+            return;
+        }
+
+        var range = sheet.Tables.FirstOrDefault()?.RangeAddress;
+        var headerRow = range?.FirstAddress.RowNumber ?? 1;
+        var lastRow = sheet.LastRowUsed()?.RowNumber() ?? headerRow;
+
+        var headerIndex = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var lastColumn = sheet.LastColumnUsed()?.ColumnNumber() ?? 1;
+        for (var c = 1; c <= lastColumn; c++)
+        {
+            var header = sheet.Cell(headerRow, c).GetString().Trim();
+            if (header.Length > 0 && !headerIndex.ContainsKey(header)) headerIndex[header] = c;
+        }
+
+        var rows = new List<T>();
+        var buffer = new string[spec.Columns.Count];
+
+        for (var r = headerRow + 1; r <= lastRow; r++)
+        {
+            var entity = new T();
+            var any = false;
+            for (var i = 0; i < spec.Columns.Count; i++)
+            {
+                var column = spec.Columns[i];
+                string value = string.Empty;
+                if (headerIndex.TryGetValue(column.Header, out var col))
+                {
+                    value = sheet.Cell(r, col).GetFormattedString().Trim();
+                }
+                buffer[i] = value;
+                if (value.Length > 0) any = true;
+                column.Set(entity, value);
+            }
+
+            if (!any) continue;
+            if (spec.GetId(entity) <= 0) continue;
+            rows.Add(entity);
+        }
+
+        if (typeof(T) == typeof(LoginSession))
+        {
+            foreach (var session in rows.Cast<LoginSession>())
+            {
+                session.IpAddress = _crypto.Unprotect(session.IpAddress);
+                session.UserAgent = _crypto.Unprotect(session.UserAgent);
+            }
+        }
+
+        table.Load(rows);
+        _logger.LogInformation("شيت {Sheet}: {Count} صف", spec.Sheet, rows.Count);
+    }
+
+    // ------------------------------- ربط العلاقات -------------------------------
+
+    private void WireGraph()
+    {
+        var faculties = Faculties.Items.ToDictionary(f => f.Id);
+        var levels = Levels.Items.ToDictionary(l => l.Id);
+        var users = Users.Items.ToDictionary(u => u.Id);
+        var courses = Courses.Items.ToDictionary(c => c.Id);
+        var sections = Sections.Items.ToDictionary(s => s.Id);
+        var enrollments = Enrollments.Items.ToDictionary(e => e.Id);
+        var components = GradeComponents.Items.ToDictionary(c => c.Id);
+        var rooms = ChatRooms.Items.ToDictionary(r => r.Id);
+
+        foreach (var faculty in faculties.Values)
+        {
+            faculty.Levels.Clear();
+            faculty.Courses.Clear();
+            faculty.Users.Clear();
+            faculty.ChatRooms.Clear();
+        }
+        foreach (var level in levels.Values)
+        {
+            level.Students.Clear();
+            level.ChatRooms.Clear();
+        }
+        foreach (var course in courses.Values)
+        {
+            course.Components.Clear();
+            course.Sections.Clear();
+        }
+        foreach (var component in components.Values) component.Entries.Clear();
+        foreach (var section in sections.Values) section.Enrollments.Clear();
+        foreach (var enrollment in enrollments.Values) enrollment.GradeEntries.Clear();
+        foreach (var user in users.Values)
+        {
+            user.Enrollments.Clear();
+            user.Messages.Clear();
+        }
+        foreach (var room in rooms.Values) room.Messages.Clear();
+
+        foreach (var level in levels.Values)
+        {
+            level.Faculty = faculties.TryGetValue(level.FacultyId, out var f) ? f : null;
+            level.Faculty?.Levels.Add(level);
+        }
+
+        foreach (var user in users.Values)
+        {
+            user.Faculty = user.FacultyId.HasValue && faculties.TryGetValue(user.FacultyId.Value, out var f) ? f : null;
+            user.Level = user.LevelId.HasValue && levels.TryGetValue(user.LevelId.Value, out var l) ? l : null;
+            user.Faculty?.Users.Add(user);
+            user.Level?.Students.Add(user);
+        }
+
+        foreach (var course in courses.Values)
+        {
+            course.Faculty = faculties.TryGetValue(course.FacultyId, out var f) ? f : null;
+            course.Faculty?.Courses.Add(course);
+        }
+
+        foreach (var component in components.Values)
+        {
+            component.Course = courses.TryGetValue(component.CourseId, out var c) ? c : null;
+            component.Course?.Components.Add(component);
+        }
+
+        foreach (var section in sections.Values)
+        {
+            section.Course = courses.TryGetValue(section.CourseId, out var c) ? c : null;
+            section.Course?.Sections.Add(section);
+            section.Doctor = users.TryGetValue(section.DoctorId, out var d) ? d : null;
+            section.TeachingAssistant = users.TryGetValue(section.TaId, out var t) ? t : null;
+        }
+
+        foreach (var enrollment in enrollments.Values)
+        {
+            enrollment.Student = users.TryGetValue(enrollment.StudentId, out var s) ? s : null;
+            enrollment.Section = sections.TryGetValue(enrollment.SectionId, out var sec) ? sec : null;
+            enrollment.Course = courses.TryGetValue(enrollment.CourseId, out var c) ? c : null;
+            enrollment.Student?.Enrollments.Add(enrollment);
+            enrollment.Section?.Enrollments.Add(enrollment);
+        }
+
+        foreach (var entry in GradeEntries.Items)
+        {
+            entry.Enrollment = enrollments.TryGetValue(entry.EnrollmentId, out var e) ? e : null;
+            entry.Component = components.TryGetValue(entry.ComponentId, out var c) ? c : null;
+            entry.Enrollment?.GradeEntries.Add(entry);
+            entry.Component?.Entries.Add(entry);
+        }
+
+        foreach (var room in rooms.Values)
+        {
+            room.Faculty = room.FacultyId.HasValue && faculties.TryGetValue(room.FacultyId.Value, out var f) ? f : null;
+            room.Level = room.LevelId.HasValue && levels.TryGetValue(room.LevelId.Value, out var l) ? l : null;
+            room.Faculty?.ChatRooms.Add(room);
+            room.Level?.ChatRooms.Add(room);
+        }
+
+        foreach (var message in ChatMessages.Items)
+        {
+            message.Room = rooms.TryGetValue(message.RoomId, out var r) ? r : null;
+            message.Sender = users.TryGetValue(message.SenderId, out var u) ? u : null;
+            message.Room?.Messages.Add(message);
+            message.Sender?.Messages.Add(message);
+        }
+    }
+
+    /// <summary>لما كيان جديد يتضاف، بنربطه بالكيانات الموجودة على طول بدل إعادة بناء الجراف كله.</summary>
+    private void OnAdded(object entity)
+    {
+        switch (entity)
+        {
+            case AppUser user:
+                user.Faculty = user.FacultyId.HasValue ? Faculties.FirstOrDefault(f => f.Id == user.FacultyId.Value) : null;
+                user.Level = user.LevelId.HasValue ? Levels.FirstOrDefault(l => l.Id == user.LevelId.Value) : null;
+                user.Faculty?.Users.Add(user);
+                user.Level?.Students.Add(user);
+                break;
+            case Level level:
+                level.Faculty = Faculties.FirstOrDefault(f => f.Id == level.FacultyId);
+                level.Faculty?.Levels.Add(level);
+                break;
+            case Course course:
+                course.Faculty = Faculties.FirstOrDefault(f => f.Id == course.FacultyId);
+                course.Faculty?.Courses.Add(course);
+                break;
+            case GradeComponent component:
+                component.Course = Courses.FirstOrDefault(c => c.Id == component.CourseId);
+                component.Course?.Components.Add(component);
+                break;
+            case Section section:
+                section.Course = Courses.FirstOrDefault(c => c.Id == section.CourseId);
+                section.Doctor = Users.FirstOrDefault(u => u.Id == section.DoctorId);
+                section.TeachingAssistant = Users.FirstOrDefault(u => u.Id == section.TaId);
+                section.Course?.Sections.Add(section);
+                break;
+            case Enrollment enrollment:
+                enrollment.Student = Users.FirstOrDefault(u => u.Id == enrollment.StudentId);
+                enrollment.Section = Sections.FirstOrDefault(s => s.Id == enrollment.SectionId);
+                enrollment.Course = Courses.FirstOrDefault(c => c.Id == enrollment.CourseId);
+                enrollment.Student?.Enrollments.Add(enrollment);
+                enrollment.Section?.Enrollments.Add(enrollment);
+                break;
+            case GradeEntry entry:
+                entry.Enrollment = Enrollments.FirstOrDefault(e => e.Id == entry.EnrollmentId);
+                entry.Component = GradeComponents.FirstOrDefault(c => c.Id == entry.ComponentId);
+                entry.Enrollment?.GradeEntries.Add(entry);
+                entry.Component?.Entries.Add(entry);
+                break;
+            case ChatRoom room:
+                room.Faculty = room.FacultyId.HasValue ? Faculties.FirstOrDefault(f => f.Id == room.FacultyId.Value) : null;
+                room.Level = room.LevelId.HasValue ? Levels.FirstOrDefault(l => l.Id == room.LevelId.Value) : null;
+                room.Faculty?.ChatRooms.Add(room);
+                break;
+            case ChatMessage message:
+                message.Room = ChatRooms.FirstOrDefault(r => r.Id == message.RoomId);
+                message.Sender = Users.FirstOrDefault(u => u.Id == message.SenderId);
+                message.Room?.Messages.Add(message);
+                message.Sender?.Messages.Add(message);
+                break;
+        }
+    }
+
+    // ------------------------------- الحفظ -------------------------------
+
+    public Task<int> SaveChangesAsync() => Task.FromResult(SaveChanges());
+
+    /// <summary>
+    /// بيسجّل إن فيه تغيير ويخلّي الكتابة الفعلية للملف على الخدمة الخلفية.
+    /// السبب: كتابة ملف فيه 180 ألف صف بتاخد ثواني، ومش منطقي كل طلب يستنى.
+    /// </summary>
+    public int SaveChanges()
+    {
+        lock (_gate)
+        {
+            _dirty = true;
+            _pendingChanges++;
+            return 0;
+        }
+    }
+
+    public bool HasPendingChanges
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _dirty
+                    || Faculties.IsDirty || Levels.IsDirty || Users.IsDirty || Courses.IsDirty
+                    || GradeComponents.IsDirty || Sections.IsDirty || Enrollments.IsDirty
+                    || GradeEntries.IsDirty || ChatRooms.IsDirty || ChatMessages.IsDirty
+                    || Data.IsDirty || LoginSessions.IsDirty;
+            }
+        }
+    }
+
+    /// <summary>كتابة فعلية للملف — بتتنادى من الخدمة الخلفية أو من endpoint الإدارة.</summary>
+    public int Flush()
+    {
+        lock (_gate)
+        {
+            var anyDirty = _dirty
+                || Faculties.IsDirty || Levels.IsDirty || Users.IsDirty || Courses.IsDirty
+                || GradeComponents.IsDirty || Sections.IsDirty || Enrollments.IsDirty
+                || GradeEntries.IsDirty || ChatRooms.IsDirty || ChatMessages.IsDirty
+                || Data.IsDirty || LoginSessions.IsDirty;
+
+            if (!anyDirty) return 0;
+
+            var written = 0;
+            if (!SuppressLog)
+            {
+                foreach (var entry in BuildLogEntries()) Data.Add(entry);
+            }
+
+            written += WriteTable(Faculties);
+            written += WriteTable(Levels);
+            written += WriteTable(Users);
+            written += WriteTable(Courses);
+            written += WriteTable(GradeComponents);
+            written += WriteTable(Sections);
+            written += WriteTable(Enrollments);
+            written += WriteTable(GradeEntries);
+            written += WriteTable(ChatRooms);
+            written += WriteTable(ChatMessages);
+            written += WriteTable(Data);
+            written += WriteTable(LoginSessions);
+
+            if (written > 0)
+            {
+                // كتابة ذرّية: بنكتب ملف مؤقت وبعدين نستبدل الأصلي.
+                // لو العملية اتقطعت في النص، الملف القديم بيفضل سليم ومفيش ملف نص-نص.
+                var temp = Path.ChangeExtension(_path, ".tmp.xlsx");
+                _workbook.SaveAs(temp);
+                File.Move(temp, _path, overwrite: true);
+                _logger.LogInformation("تم حفظ {Count} شيت في {Path} ({Changes} تغيير)", written, _path, _pendingChanges);
+            }
+
+            MarkAllSaved();
+            TakeSnapshot();
+            _dirty = false;
+            _pendingChanges = 0;
+
+            // التهيئة الأولية بتكتب سطر واحد في Data بس — بعد أول حفظ بنرجّع التسجيل للوضع الطبيعي.
+            if (SuppressLog && ClearSuppressAfterFlush)
+            {
+                SuppressLog = false;
+                ClearSuppressAfterFlush = false;
+            }
+
+            return written;
+        }
+    }
+
+    private void MarkAllSaved()
+    {
+        Faculties.MarkSaved();
+        Levels.MarkSaved();
+        Users.MarkSaved();
+        Courses.MarkSaved();
+        GradeComponents.MarkSaved();
+        Sections.MarkSaved();
+        Enrollments.MarkSaved();
+        GradeEntries.MarkSaved();
+        ChatRooms.MarkSaved();
+        ChatMessages.MarkSaved();
+        Data.MarkSaved();
+        LoginSessions.MarkSaved();
+    }
+
+    private int WriteTable<T>(ExcelTable<T> table) where T : class, new()
+    {
+        var spec = table.Spec;
+        var rows = table.Snapshot();
+        var changed = table.IsDirty;
+
+        if (!changed && _workbook.Worksheets.TryGetWorksheet(spec.Sheet, out _)) return 0;
+
+        var sheet = _workbook.Worksheets.TryGetWorksheet(spec.Sheet, out var existing)
+            ? existing
+            : _workbook.Worksheets.Add(spec.Sheet);
+
+        // الجدول القديم بيتشال قبل الكتابة: نطاقه القديم كان بيمنع الصفوف الزيادة إنها تتكتب.
+        // الخلايا وتنسيقها بتفضل مكانها — اللي بيتشال هو تعريف الجدول بس، وبيتعاد بنفس الاسم.
+        var existingTable = sheet.Tables.FirstOrDefault();
+        var tableName = existingTable?.Name ?? spec.Table;
+        if (existingTable != null) sheet.Tables.Remove(existingTable.Name);
+
+        var used = sheet.RangeUsed();
+        used?.Clear(XLClearOptions.Contents);
+
+        for (var i = 0; i < spec.Columns.Count; i++)
+        {
+            sheet.Cell(1, i + 1).Value = spec.Columns[i].Header;
+        }
+
+        for (var r = 0; r < rows.Count; r++)
+        {
+            var row = rows[r];
+            for (var i = 0; i < spec.Columns.Count; i++)
+            {
+                var value = spec.Columns[i].Get(row) ?? string.Empty;
+                if (typeof(T) == typeof(LoginSession))
+                {
+                    if (spec.Columns[i].Header == "IpAddress" || spec.Columns[i].Header == "UserAgent")
+                    {
+                        value = _crypto.Protect(value);
+                    }
+                }
+                sheet.Cell(r + 2, i + 1).Value = value;
+            }
+        }
+
+        var lastRow = Math.Max(1, rows.Count + 1);
+        var lastColumn = Math.Max(1, spec.Columns.Count);
+        var range = sheet.Range(1, 1, lastRow, lastColumn);
+
+        if (rows.Count > 0)
+        {
+            range.CreateTable(tableName);
+        }
+
+        sheet.SheetView.FreezeRows(1);
+        return 1;
+    }
+
+    private List<DataLogEntry> BuildLogEntries()
+    {
+        var entries = new List<DataLogEntry>();
+        AddDiff(Faculties, entries);
+        AddDiff(Levels, entries);
+        AddDiff(Users, entries);
+        AddDiff(Courses, entries);
+        AddDiff(GradeComponents, entries);
+        AddDiff(Sections, entries);
+        AddDiff(Enrollments, entries);
+        AddDiff(GradeEntries, entries);
+        AddDiff(ChatRooms, entries);
+        AddDiff(ChatMessages, entries);
+        return entries;
+    }
+
+    private void AddDiff<T>(ExcelTable<T> table, List<DataLogEntry> entries) where T : class, new()
+    {
+        var spec = table.Spec;
+        var current = new Dictionary<int, string[]>();
+        foreach (var row in table.Snapshot())
+        {
+            var cells = new string[spec.Columns.Count];
+            for (var i = 0; i < spec.Columns.Count; i++) cells[i] = spec.Columns[i].Get(row) ?? string.Empty;
+            current[spec.GetId(row)] = cells;
+        }
+
+        _snapshot.TryGetValue(spec.Sheet, out var before);
+        before ??= new Dictionary<int, string[]>();
+
+        foreach (var pair in current)
+        {
+            if (!before.TryGetValue(pair.Key, out var old))
+            {
+                entries.Add(new DataLogEntry
+                {
+                    EventAt = DateTime.UtcNow,
+                    TableName = spec.Sheet,
+                    RecordId = pair.Key,
+                    Action = "Insert",
+                    NewValue = Describe(spec, pair.Value),
+                    ActorUserId = ActorUserId,
+                    ActorRole = ActorRole,
+                    Note = "إضافة سطر جديد"
+                });
+                continue;
+            }
+
+            for (var i = 0; i < spec.Columns.Count; i++)
+            {
+                if (string.Equals(old[i], pair.Value[i], StringComparison.Ordinal)) continue;
+                entries.Add(new DataLogEntry
+                {
+                    EventAt = DateTime.UtcNow,
+                    TableName = spec.Sheet,
+                    RecordId = pair.Key,
+                    Action = "Update",
+                    FieldName = spec.Columns[i].Header,
+                    OldValue = old[i],
+                    NewValue = pair.Value[i],
+                    ActorUserId = ActorUserId,
+                    ActorRole = ActorRole,
+                    Note = "تعديل قيمة"
+                });
+            }
+        }
+
+        foreach (var pair in before)
+        {
+            if (current.ContainsKey(pair.Key)) continue;
+            entries.Add(new DataLogEntry
+            {
+                EventAt = DateTime.UtcNow,
+                TableName = spec.Sheet,
+                RecordId = pair.Key,
+                Action = "Delete",
+                OldValue = Describe(spec, pair.Value),
+                ActorUserId = ActorUserId,
+                ActorRole = ActorRole,
+                Note = "حذف سطر"
+            });
+        }
+    }
+
+    private static string Describe<T>(SheetSpec<T> spec, string[] cells) where T : class, new()
+    {
+        var parts = new List<string>();
+        for (var i = 0; i < spec.Columns.Count && i < cells.Length; i++)
+        {
+            if (string.IsNullOrWhiteSpace(cells[i])) continue;
+            parts.Add(spec.Columns[i].Header + "=" + cells[i]);
+            if (parts.Count == 3) break;
+        }
+        return string.Join(", ", parts);
+    }
+
+    private void TakeSnapshot()
+    {
+        var snapshot = new Dictionary<string, Dictionary<int, string[]>>();
+        foreach (var (sheet, rows) in SnapshotOf(Faculties)) snapshot[sheet] = rows;
+        foreach (var (sheet, rows) in SnapshotOf(Levels)) snapshot[sheet] = rows;
+        foreach (var (sheet, rows) in SnapshotOf(Users)) snapshot[sheet] = rows;
+        foreach (var (sheet, rows) in SnapshotOf(Courses)) snapshot[sheet] = rows;
+        foreach (var (sheet, rows) in SnapshotOf(GradeComponents)) snapshot[sheet] = rows;
+        foreach (var (sheet, rows) in SnapshotOf(Sections)) snapshot[sheet] = rows;
+        foreach (var (sheet, rows) in SnapshotOf(Enrollments)) snapshot[sheet] = rows;
+        foreach (var (sheet, rows) in SnapshotOf(GradeEntries)) snapshot[sheet] = rows;
+        foreach (var (sheet, rows) in SnapshotOf(ChatRooms)) snapshot[sheet] = rows;
+        foreach (var (sheet, rows) in SnapshotOf(ChatMessages)) snapshot[sheet] = rows;
+        _snapshot = snapshot;
+    }
+
+    private static IEnumerable<(string, Dictionary<int, string[]>)> SnapshotOf<T>(ExcelTable<T> table) where T : class, new()
+    {
+        var spec = table.Spec;
+        var rows = new Dictionary<int, string[]>();
+        foreach (var row in table.Snapshot())
+        {
+            var cells = new string[spec.Columns.Count];
+            for (var i = 0; i < spec.Columns.Count; i++) cells[i] = spec.Columns[i].Get(row) ?? string.Empty;
+            rows[spec.GetId(row)] = cells;
+        }
+        yield return (spec.Sheet, rows);
+    }
+}

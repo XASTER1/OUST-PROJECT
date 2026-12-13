@@ -1,8 +1,8 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-using Oust.Api.Data;
+using Oust.Api.Data.Excel;
 using Oust.Api.Dtos;
+using Oust.Api.Models;
 using Oust.Api.Services;
 
 namespace Oust.Api.Controllers;
@@ -11,17 +11,20 @@ namespace Oust.Api.Controllers;
 [Route("api/auth")]
 public class AuthController : ControllerBase
 {
-    private readonly AppDbContext _db;
+    private readonly ExcelDataContext _db;
     private readonly PasswordService _passwords;
     private readonly TokenService _tokens;
     private readonly SessionDirectory _sessions;
+    private readonly LoginSessionService _loginSessions;
 
-    public AuthController(AppDbContext db, PasswordService passwords, TokenService tokens, SessionDirectory sessions)
+    public AuthController(ExcelDataContext db, PasswordService passwords, TokenService tokens,
+        SessionDirectory sessions, LoginSessionService loginSessions)
     {
         _db = db;
         _passwords = passwords;
         _tokens = tokens;
         _sessions = sessions;
+        _loginSessions = loginSessions;
     }
 
     [HttpPost("login")]
@@ -32,10 +35,7 @@ public class AuthController : ControllerBase
             return BadRequest(new { message = "اكتب الرقم الجامعي وكلمة المرور." });
 
         var username = request.Username.Trim();
-        var user = await _db.Users
-            .Include(u => u.Faculty)
-            .Include(u => u.Level)
-            .FirstOrDefaultAsync(u => u.Username == username);
+        var user = await _db.Users.FirstOrDefaultAsync(u => u.Username == username);
 
         if (user == null)
             return Unauthorized(new { message = "الرقم الجامعي أو كلمة المرور غير صحيحة." });
@@ -66,14 +66,20 @@ public class AuthController : ControllerBase
 
         var token = _tokens.CreateToken(user);
 
+        // الجلسة بتتسجل في قاعدة البيانات (شيت LoginSessions) — التوكن نفسه مش بيتخزن، معرّفه بس.
+        _loginSessions.Start(user, token, HttpContext.Connection.RemoteIpAddress?.ToString() ?? string.Empty,
+            Request.Headers.UserAgent.ToString());
+
         // دليل الجلسات مبني على HashTable: توكن ← مستخدم (متوسط O(1))
-        _sessions.Add(token, new SessionDirectory.SessionInfo(
+        _sessions.Add(token.Token, new SessionDirectory.SessionInfo(
             user.Id, user.Username, user.FullName, user.Role.ToString(),
             user.FacultyId, user.LevelId, DateTime.UtcNow));
 
+        await _db.SaveChangesAsync();
+
         return Ok(new LoginResponse
         {
-            Token = token,
+            Token = token.Token,
             User = Mappers.ToUserDto(user)
         });
     }
@@ -82,10 +88,7 @@ public class AuthController : ControllerBase
     [HttpGet("me")]
     public async Task<ActionResult<UserDto>> Me()
     {
-        var user = await _db.Users
-            .Include(u => u.Faculty)
-            .Include(u => u.Level)
-            .FirstOrDefaultAsync(u => u.Id == User.GetUserId());
+        var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == User.GetUserId());
 
         if (user == null) return Unauthorized();
         return Ok(Mappers.ToUserDto(user));
@@ -104,10 +107,49 @@ public class AuthController : ControllerBase
         if (!_passwords.Verify(request.CurrentPassword ?? string.Empty, user.PasswordHash))
             return BadRequest(new { message = "كلمة المرور الحالية غير صحيحة." });
 
+        var strength = PasswordPolicy.Check(request.NewPassword);
+        if (!strength.Ok) return BadRequest(new { message = strength.Message });
+
         user.PasswordHash = _passwords.Hash(request.NewPassword);
         user.MustChangePassword = false;
+        _db.Users.Update(user);
         await _db.SaveChangesAsync();
 
         return Ok(new { ok = true });
+    }
+
+    /// <summary>خروج: الجلسة بتتقفل في قاعدة البيانات (LoginSessions.RevokedAt).</summary>
+    [Authorize]
+    [HttpPost("logout")]
+    public async Task<IActionResult> Logout()
+    {
+        var jti = User.FindFirst(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Jti)?.Value
+                  ?? User.FindFirst("jti")?.Value;
+
+        var revoked = jti != null && _loginSessions.Revoke(jti);
+        if (revoked) await _db.SaveChangesAsync();
+
+        return Ok(new { ok = true, revoked });
+    }
+
+    /// <summary>جلسات المستخدم الحالي من قاعدة البيانات — شفافية كاملة على عمليات الدخول.</summary>
+    [Authorize]
+    [HttpGet("sessions")]
+    public ActionResult<object> Sessions()
+    {
+        var rows = _loginSessions.ForUser(User.GetUserId())
+            .Select(s => new
+            {
+                id = s.Id,
+                issuedAt = s.IssuedAt,
+                expiresAt = s.ExpiresAt,
+                revokedAt = s.RevokedAt,
+                active = s.IsActive && s.ExpiresAt > DateTime.UtcNow,
+                ip = s.IpAddress,
+                device = s.UserAgent
+            })
+            .ToList();
+
+        return Ok(new { count = rows.Count, sessions = rows });
     }
 }

@@ -102,7 +102,6 @@
       { id: 'grades', label: 'درجاتي', icon: 'chart' },
       { id: 'advisor', label: 'المستشار الذكي', icon: 'bot' },
       { id: 'chat', label: 'شات الطلاب', icon: 'chat' },
-      { id: 'structures', label: 'هياكل البيانات', icon: 'chart' },
       { id: 'profile', label: 'حسابي', icon: 'user' }
     ],
     Doctor: [
@@ -111,7 +110,6 @@
       { id: 'grades', label: 'رصد الدرجات', icon: 'chart' },
       { id: 'advisor', label: 'المستشار الذكي', icon: 'bot' },
       { id: 'chat', label: 'رومات الكلية', icon: 'chat' },
-      { id: 'structures', label: 'هياكل البيانات', icon: 'chart' },
       { id: 'profile', label: 'حسابي', icon: 'user' }
     ],
     Ta: [
@@ -120,7 +118,6 @@
       { id: 'grades', label: 'رصد درجات السكشن', icon: 'chart' },
       { id: 'advisor', label: 'المستشار الذكي', icon: 'bot' },
       { id: 'chat', label: 'رومات الكلية', icon: 'chat' },
-      { id: 'structures', label: 'هياكل البيانات', icon: 'chart' },
       { id: 'profile', label: 'حسابي', icon: 'user' }
     ],
     Admin: [
@@ -129,7 +126,6 @@
       { id: 'users', label: 'إدارة الحسابات', icon: 'users' },
       { id: 'courses', label: 'المقررات', icon: 'book' },
       { id: 'chat', label: 'الرومات', icon: 'chat' },
-      { id: 'structures', label: 'هياكل البيانات', icon: 'chart' },
       { id: 'profile', label: 'حسابي', icon: 'user' }
     ]
   };
@@ -141,7 +137,6 @@
     grades: ['الدرجات', 'تفصيل الدرجات ومكوّنات كل مقرر'],
     advisor: ['المستشار الذكي', 'شرح المواضيع واختيار المواد ومراجعة الجدول'],
     chat: ['الشات', 'رومات الكلية والفرقة'],
-    structures: ['هياكل البيانات', 'تجارب قياس حقيقية على 7200 حساب: بحث، إدخال، وترتيب'],
     users: ['إدارة الحسابات', 'إنشاء وحذف حسابات الطلاب والهيئة المعاونة'],
     faculties: ['الكليات والفرق', 'هيكل الجامعة وإدارة كلمات المرور'],
     profile: ['حسابي', 'بياناتك وكلمة المرور']
@@ -880,116 +875,6 @@
     });
   };
 
-
-  /* -------------------------- هياكل البيانات (Benchmark) -------------------------- */
-
-  function benchmarkRecords() {
-    var db = DemoData.get();
-    return db.students.map(function (s) { return { code: s.code, gpa: s.gpa }; });
-  }
-
-  function resultTable(headers, rows) {
-    return '<div class="table-wrap"><table class="table"><thead><tr>' +
-      headers.map(function (h) { return '<th>' + esc(h) + '</th>'; }).join('') +
-      '</tr></thead><tbody>' + rows + '</tbody></table></div>';
-  }
-
-  function ms(value) {
-    if (value === null || value === undefined) return '—';
-    return (value < 1 ? value.toFixed(3) : value.toFixed(2)) + ' ms';
-  }
-
-  VIEWS.structures = async function (root) {
-    var isApi = !Api.isDemo();
-    var sourceLabel = isApi
-      ? '<span class="badge badge-green">أرقام من الـAPI — كود C#</span>'
-      : '<span class="badge badge-amber">أرقام من المتصفح — JS (الـAPI مش متاح)</span>';
-
-    root.innerHTML =
-      '<div class="card" style="margin-bottom:1rem"><div class="card-head"><div>' +
-        '<h3>قياس فعلي على بيانات النظام</h3>' +
-        '<p class="card-sub" style="margin:.2rem 0 0">كل تجربة بتشتغل على 7200 حساب حقيقي وبتطبع الزمن بالمللي ثانية وعدد المقارنات. ' +
-        'النسخة الأساسية في الباك إند: <code>backend/src/Oust.Api/DataStructures</code>.</p>' +
-      '</div><div class="row-end">' + sourceLabel + '</div></div>' +
-      '<div class="notice notice-info">التعقيد النظري في <code>docs/complexity.md</code>. الفرق بين الأرقام هنا وبين النظرية هو بالظبط اللي بيتسأل عليه في المناقشة.</div>' +
-      '</div>' +
-
-      '<div class="stack">' +
-
-        '<div class="card" id="exp-search"><div class="card-head"><div>' +
-          '<h3>١. البحث في 7200 حساب</h3>' +
-          '<p class="card-sub" style="margin:.2rem 0 0">Linear O(n) ضد Binary O(log n) ضد Hash Table O(1) متوسط — البحث عن آخر كود (أسوأ حالة للخطي).</p>' +
-        '</div><div class="row-end"><button class="btn btn-primary btn-sm" data-run="search" type="button">شغّل التجربة</button></div></div>' +
-        '<div class="js-result"><div class="empty small">لسه ما اشتغلتش.</div></div></div>' +
-
-        '<div class="card" id="exp-insert"><div class="card-head"><div>' +
-          '<h3>٢. إدخال 1000 عنصر</h3>' +
-          '<p class="card-sub" style="margin:.2rem 0 0">إدخال في منتصف مصفوفة (إزاحة O(n) لكل إدخال) ضد الإضافة في أول قائمة مترابطة (O(1)).</p>' +
-        '</div><div class="row-end"><button class="btn btn-primary btn-sm" data-run="insert" type="button">شغّل التجربة</button></div></div>' +
-        '<div class="js-result"><div class="empty small">لسه ما اشتغلتش.</div></div></div>' +
-
-        '<div class="card" id="exp-sort"><div class="card-head"><div>' +
-          '<h3>٣. ترتيب 7200 سجل</h3>' +
-          '<p class="card-sub" style="margin:.2rem 0 0">Bubble O(n²) ضد Merge O(n log n) ضد Quick متوسط O(n log n) — على المعدل التراكمي.</p>' +
-        '</div><div class="row-end"><button class="btn btn-primary btn-sm" data-run="sort" type="button">شغّل التجربة</button></div></div>' +
-        '<div class="js-result"><div class="empty small">لسه ما اشتغلتش.</div></div></div>' +
-
-      '</div>';
-
-    var records = null;
-
-    async function runSearch() {
-      var data = isApi ? await Api.benchmark('search') : Structures.runSearch(records || (records = benchmarkRecords()));
-      var rows = data.results.map(function (r) {
-        return '<tr><td>' + esc(r.algorithm) + '</td><td class="mono small">' + esc(r.complexity) + '</td>' +
-          '<td class="num">' + nf(r.comparisons) + '</td><td class="num">' + ms(r.elapsedMs) + '</td></tr>';
-      }).join('');
-      return resultTable(['الخوارزمية', 'التعقيد', 'عدد المقارنات', 'الزمن'], rows) +
-        '<p class="small muted" style="margin-top:.6rem">n = ' + nf(data.n) + ' — الهدف: <code>' + esc(data.target) + '</code>' +
-        (data.hashTable ? ' · خلايا الهاش: ' + nf(data.hashTable.buckets) + ' · معامل التحميل: ' + data.hashTable.loadFactor +
-          ' · عدد إعادة التجزئة: ' + data.hashTable.rehashCount : '') + '</p>';
-    }
-
-    async function runInsert() {
-      var data = isApi ? await Api.benchmark('insert', { count: 1000 }) : Structures.runInsert(1000);
-      var rows = data.results.map(function (r) {
-        return '<tr><td>' + esc(r.structure) + '</td><td class="mono small">' + esc(r.complexity) + '</td>' +
-          '<td class="num">' + nf(r.operations || data.n) + '</td><td class="num">' + ms(r.elapsedMs) + '</td></tr>';
-      }).join('');
-      return resultTable(['البنية والعملية', 'التعقيد', 'عدد العمليات', 'الزمن'], rows) +
-        (data.speedup ? '<p class="small muted" style="margin-top:.6rem">القائمة المترابطة أسرع ' + Number(data.speedup).toFixed(1) + '× — لأن الإدخال في الأول O(1) مش O(n).</p>' : '');
-    }
-
-    async function runSort() {
-      var data = isApi ? await Api.benchmark('sort', { count: 7200 }) : Structures.runSort(records || (records = benchmarkRecords()));
-      var rows = data.results.map(function (r) {
-        return '<tr><td>' + esc(r.algorithm) + '</td><td class="num">' + nf(r.n) + '</td>' +
-          '<td class="num">' + nf(r.comparisons) + '</td><td class="num">' + nf(r.swaps) + '</td>' +
-          '<td class="num">' + ms(r.elapsedMs) + '</td></tr>';
-      }).join('');
-      return resultTable(['الخوارزمية', 'n', 'المقارنات', 'التبديلات', 'الزمن'], rows);
-    }
-
-    var runners = { search: runSearch, insert: runInsert, sort: runSort };
-
-    root.querySelectorAll('[data-run]').forEach(function (button) {
-      button.addEventListener('click', function () {
-        var kind = button.getAttribute('data-run');
-        var card = root.querySelector('#exp-' + kind + ' .js-result');
-        button.disabled = true;
-        var original = button.textContent;
-        button.textContent = 'جارٍ القياس…';
-        card.innerHTML = '<div class="skeleton" style="width:60%"></div><div class="skeleton" style="margin-top:.5rem;width:40%"></div>';
-        Promise.resolve()
-          .then(function () { return runners[kind](); })
-          .then(function (html) { card.innerHTML = html; })
-          .catch(function (error) {
-            card.innerHTML = '<div class="notice notice-danger">تعذّر تشغيل التجربة: ' + esc(error.message || error) + '</div>';
-          })
-          .then(function () { button.disabled = false; button.textContent = original; });
-      });
-    });
-  };
 
   VIEWS.profile = async function (root) {
     var u = state.user;

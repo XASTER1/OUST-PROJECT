@@ -1,7 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-using Oust.Api.Data;
+using Oust.Api.Data.Excel;
 using Oust.Api.Dtos;
 using Oust.Api.Models;
 using Oust.Api.Services;
@@ -13,9 +12,9 @@ namespace Oust.Api.Controllers;
 [Authorize]
 public class CoursesController : ControllerBase
 {
-    private readonly AppDbContext _db;
+    private readonly ExcelDataContext _db;
 
-    public CoursesController(AppDbContext db) => _db = db;
+    public CoursesController(ExcelDataContext db) => _db = db;
 
     [HttpGet]
     public async Task<ActionResult<List<CourseDto>>> List()
@@ -23,7 +22,7 @@ public class CoursesController : ControllerBase
         var role = User.GetRole();
         var facultyId = User.GetFacultyId();
 
-        var query = _db.Courses.Include(c => c.Components).AsQueryable();
+        var query = _db.Courses.AsQueryable();
         if (role != UserRole.Admin && facultyId.HasValue)
         {
             query = query.Where(c => c.FacultyId == facultyId.Value);
@@ -46,7 +45,7 @@ public class CoursesController : ControllerBase
     [HttpGet("{id:int}")]
     public async Task<ActionResult<CourseDto>> GetById(int id)
     {
-        var course = await _db.Courses.Include(c => c.Components).FirstOrDefaultAsync(c => c.Id == id);
+        var course = await _db.Courses.FirstOrDefaultAsync(c => c.Id == id);
         if (course == null) return NotFound(new { message = "المقرر غير موجود." });
 
         var role = User.GetRole();
