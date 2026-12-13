@@ -115,6 +115,18 @@ public class AuthController : ControllerBase
         _db.Users.Update(user);
         await _db.SaveChangesAsync();
 
+        // بنحفظ على القرص هنا بشكل متزامن: كلمة مرور اتغيّرت في الذاكرة بس ومش مكتوبة
+        // على الملف معناها إنها هتضيع مع أول restart، فمينفعش نقول للطالب "تم".
+        try
+        {
+            _db.Flush();
+        }
+        catch (Exception ex)
+        {
+            return StatusCode(StatusCodes.Status500InternalServerError,
+                new { message = "كلمة المرور اتغيّرت في الذاكرة بس الحفظ على القرص فشل. جرّب تاني أو راجع الإدارة.", detail = ex.Message });
+        }
+
         return Ok(new { ok = true });
     }
 
