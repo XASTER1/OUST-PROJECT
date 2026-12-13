@@ -50,6 +50,7 @@ public sealed class ExcelDataContext
         LoginSessions = Track(ExcelEntityMap.LoginSessions());
 
         LoadAll();
+        CaptureExtraSheets();
         WireGraph();
         TakeSnapshot();
     }
@@ -466,20 +467,20 @@ public sealed class ExcelDataContext
                 foreach (var entry in BuildLogEntries()) Data.Add(entry);
             }
 
-            written += WriteTable(Faculties);
-            written += WriteTable(Levels);
-            written += WriteTable(Users);
-            written += WriteTable(Courses);
-            written += WriteTable(GradeComponents);
-            written += WriteTable(Lectures);
-        written += WriteTable(Sections);
-            written += WriteTable(Enrollments);
-            written += WriteTable(GradeEntries);
-            written += WriteTable(ChatRooms);
-            written += WriteTable(ChatMessages);
-            written += WriteTable(Attendance);
-            written += WriteTable(Data);
-            written += WriteTable(LoginSessions);
+            written += Dirty(Faculties);
+            written += Dirty(Levels);
+            written += Dirty(Users);
+            written += Dirty(Courses);
+            written += Dirty(GradeComponents);
+            written += Dirty(Lectures);
+            written += Dirty(Sections);
+            written += Dirty(Enrollments);
+            written += Dirty(GradeEntries);
+            written += Dirty(ChatRooms);
+            written += Dirty(ChatMessages);
+            written += Dirty(Attendance);
+            written += Dirty(Data);
+            written += Dirty(LoginSessions);
 
             if (written > 0)
             {
@@ -488,13 +489,25 @@ public sealed class ExcelDataContext
                 var temp = Path.ChangeExtension(_path, ".tmp.xlsx");
                 try
                 {
-                    // بنكتب في الذاكرة الأول وبعدين ننزل الملف مرة واحدة: كده مفيش أي stream بيفضل مفتوح
-                    // على الملف المؤقت، والاستبدال (File.Move) بيلاقي الملف مقفول وسليم.
-                    using (var buffer = new MemoryStream())
-                    {
-                        _workbook.SaveAs(buffer);
-                        File.WriteAllBytes(temp, buffer.ToArray());
-                    }
+                    // بنكتب الملف بالبث: صف ورا صف على القرص، من غير ما نبني الملف كله في الذاكرة.
+                    // ده اللي بيخلي الحفظ ينفع على سيرفر بذاكرة محدودة.
+                    var payloads = new List<StreamingWorkbookWriter.SheetPayload>();
+                    AddPayload(payloads, Faculties);
+                    AddPayload(payloads, Levels);
+                    AddPayload(payloads, Users);
+                    AddPayload(payloads, Courses);
+                    AddPayload(payloads, GradeComponents);
+                    AddPayload(payloads, Lectures);
+                    AddPayload(payloads, Sections);
+                    AddPayload(payloads, Enrollments);
+                    AddPayload(payloads, GradeEntries);
+                    AddPayload(payloads, ChatRooms);
+                    AddPayload(payloads, ChatMessages);
+                    AddPayload(payloads, Attendance);
+                    AddPayload(payloads, Data);
+                    AddPayload(payloads, LoginSessions);
+                    payloads.AddRange(_extraSheets);
+                    StreamingWorkbookWriter.Write(temp, payloads);
                     File.Move(temp, _path, overwrite: true);
                     LastSavedAt = DateTime.UtcNow;
                     LastSaveError = null;
@@ -591,6 +604,69 @@ public sealed class ExcelDataContext
         // والقيم كلها بتتكتب زي ما هي.
         sheet.SheetView.FreezeRows(1);
         return 1;
+    }
+
+    /// <summary>شيتات موجودة في الملف ومش مربوطة بجدول (زي شيت الشرح) — بنحتفظ بيها زي ما هي.</summary>
+    private readonly List<StreamingWorkbookWriter.SheetPayload> _extraSheets = new();
+
+    private static int Dirty<T>(ExcelTable<T> table) where T : class, new() => table.IsDirty ? 1 : 0;
+
+    private void AddPayload<T>(List<StreamingWorkbookWriter.SheetPayload> target, ExcelTable<T> table) where T : class, new()
+    {
+        var spec = table.Spec;
+        var rows = table.Snapshot();
+        var headers = spec.Columns.Select(c => c.Header).ToList();
+        var encrypted = typeof(T) == typeof(LoginSession);
+        var list = new List<IReadOnlyList<string>>(rows.Count);
+        foreach (var row in rows)
+        {
+            var values = new string[spec.Columns.Count];
+            for (var i = 0; i < spec.Columns.Count; i++)
+            {
+                var value = spec.Columns[i].Get(row) ?? string.Empty;
+                if (encrypted && (spec.Columns[i].Header == "IpAddress" || spec.Columns[i].Header == "UserAgent"))
+                {
+                    value = _crypto.Protect(value);
+                }
+                values[i] = value;
+            }
+            list.Add(values);
+        }
+        target.Add(new StreamingWorkbookWriter.SheetPayload { Name = spec.Sheet, Headers = headers, Rows = list });
+    }
+
+    /// <summary>بياخد الشيتات غير المربوطة من الملف الأصلي عشان تتكتب زي ما هي مع كل حفظ.</summary>
+    private void CaptureExtraSheets()
+    {
+        var mapped = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            Faculties.Spec.Sheet, Levels.Spec.Sheet, Users.Spec.Sheet, Courses.Spec.Sheet,
+            GradeComponents.Spec.Sheet, Lectures.Spec.Sheet, Sections.Spec.Sheet,
+            Enrollments.Spec.Sheet, GradeEntries.Spec.Sheet, ChatRooms.Spec.Sheet,
+            ChatMessages.Spec.Sheet, Attendance.Spec.Sheet, Data.Spec.Sheet, LoginSessions.Spec.Sheet
+        };
+
+        foreach (var sheet in _workbook.Worksheets)
+        {
+            if (mapped.Contains(sheet.Name)) continue;
+            var used = sheet.RangeUsed();
+            if (used == null)
+            {
+                // شيت فاضي (زي شيت الشرح) — بنحتفظ بالاسم عشان الملف يفضل زي ما هو.
+                _extraSheets.Add(new StreamingWorkbookWriter.SheetPayload { Name = sheet.Name });
+                continue;
+            }
+            var rows = new List<IReadOnlyList<string>>();
+            IReadOnlyList<string> headers = Array.Empty<string>();
+            var first = true;
+            foreach (var row in used.Rows())
+            {
+                var values = row.Cells().Select(c => c.GetFormattedString()).ToList();
+                if (first) { headers = values; first = false; }
+                else rows.Add(values);
+            }
+            _extraSheets.Add(new StreamingWorkbookWriter.SheetPayload { Name = sheet.Name, Headers = headers, Rows = rows });
+        }
     }
 
     private List<DataLogEntry> BuildLogEntries()
