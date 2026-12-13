@@ -349,16 +349,6 @@
         senderRole: msg.senderRole, body: msg.body, sentAt: msg.sentAt, mine: true
       }, 60);
     },
-
-    benchmark: function (kind, query) {
-      if (this.mode !== 'api') return Promise.reject(new Error('demo mode'));
-      var qs = query ? '?' + Object.keys(query).map(function (k) { return k + '=' + encodeURIComponent(query[k]); }).join('&') : '';
-      return request('/api/benchmarks/' + kind + qs);
-    },
-    structures: function (kind) {
-      if (this.mode !== 'api') return Promise.reject(new Error('demo mode'));
-      return request('/api/structures/' + kind);
-    },
     askAi: function (message) {
       var db = Demo.db(), u = currentUser;
       var ctx = demoAdvisorContext(u);
@@ -664,15 +654,6 @@
       return this.mode === 'api'
         ? request('/api/chat/rooms/' + roomId + '/messages', { method: 'POST', body: { body: body } })
         : Demo.sendMessage(roomId, body);
-    },
-    benchmark: function (kind, query) {
-      if (this.mode !== 'api') return Promise.reject(new Error('demo mode'));
-      var qs = query ? '?' + Object.keys(query).map(function (k) { return k + '=' + encodeURIComponent(query[k]); }).join('&') : '';
-      return request('/api/benchmarks/' + kind + qs);
-    },
-    structures: function (kind) {
-      if (this.mode !== 'api') return Promise.reject(new Error('demo mode'));
-      return request('/api/structures/' + kind);
     },
     askAi: function (message) {
       return this.mode === 'api' ? request('/api/ai/ask', { method: 'POST', body: { message: message } }) : Demo.askAi(message);
