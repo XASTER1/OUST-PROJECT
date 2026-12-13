@@ -14,6 +14,10 @@ public class GradeResult
 public static class GradeCalculator
 {
     public static GradeResult Compute(IEnumerable<Models.GradeComponent> components, IReadOnlyDictionary<int, decimal?> scores)
+        => Compute(components, scores, null);
+
+    /// <summary>نفس الحساب، بسلم الكلية (كل كلية سلمها مختلف — FacultyScale).</summary>
+    public static GradeResult Compute(IEnumerable<Models.GradeComponent> components, IReadOnlyDictionary<int, decimal?> scores, string? facultyCode)
     {
         decimal total = 0m;
         decimal weightSum = 0m;
@@ -29,7 +33,7 @@ public static class GradeCalculator
         }
 
         var percent = weightSum == 0m ? 0m : total / weightSum * 100m;
-        var (letter, points) = Letter(percent);
+        var (letter, points) = FacultyScale.Grade(percent, facultyCode);
 
         return new GradeResult
         {
