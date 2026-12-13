@@ -1,3 +1,4 @@
+// نشر: كوميت حقيقي عشان Railway يعيد بناء الخدمة بعد تغيير بيانات الحسابين (د. ريهام الشامي / إبراهيم خفاجي).
 using System.Security.Claims;
 using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
