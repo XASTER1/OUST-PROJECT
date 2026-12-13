@@ -1,0 +1,59 @@
+# اختبارات حقيقية على الـAPI: الأدوار، مسار كتابة كامل، والاستمرارية بعد إعادة التشغيل.
+# بتشتغل على السيرفر المنشور، وكمان على نسخة محلية عشان اختبار إعادة التشغيل.
+name: API tests
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '41 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deployed:
+    name: Against the deployed API
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run API tests against Railway
+        run: |
+          python3 oust-university-system/tests/api_tests.py \
+            --base-url https://oust-project-production.up.railway.app
+
+  local-restart:
+    name: Persistence across a restart (local instance)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Build the API
+        run: dotnet build oust-university-system/backend/src/Oust.Api/Oust.Api.csproj -c Release
+      - name: Make a change, restart, assert it survived
+        run: |
+          set -euo pipefail
+          API=oust-university-system/backend/src/Oust.Api
+          DATA=/tmp/oust-data
+          mkdir -p "$DATA"
+          cp "$API/Data/OUST-University-System-DataStore.xlsx" "$DATA/workbook.xlsx"
+          start() {
+            Excel__Path="$DATA/workbook.xlsx" ASPNETCORE_URLS=http://127.0.0.1:5099 \
+              dotnet run --project "$API" -c Release --no-build --no-launch-profile > /tmp/api.log 2>&1 &
+            echo $! > /tmp/api.pid
+            for i in $(seq 1 60); do curl -sf -o /dev/null http://127.0.0.1:5099/api/health && return 0; sleep 2; done
+            echo "::error::API did not come up"; tail -40 /tmp/api.log; return 1
+          }
+          stop() { kill "$(cat /tmp/api.pid)" 2>/dev/null || true; sleep 3; }
+
+          start
+          python3 oust-university-system/tests/api_tests.py --base-url http://127.0.0.1:5099 --mode write --state /tmp/state.json
+          md5_before=$(md5sum "$DATA/workbook.xlsx" | cut -d' ' -f1); echo "workbook md5 after write: $md5_before"
+          stop
+          start
+          python3 oust-university-system/tests/api_tests.py --base-url http://127.0.0.1:5099 --mode verify --state /tmp/state.json
+          md5_after=$(md5sum "$DATA/workbook.xlsx" | cut -d' ' -f1); echo "workbook md5 after restart: $md5_after"
+          stop
