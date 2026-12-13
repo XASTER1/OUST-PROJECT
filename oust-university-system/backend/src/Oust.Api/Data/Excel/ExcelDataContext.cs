@@ -427,7 +427,11 @@ public sealed class ExcelDataContext
 
             if (written > 0)
             {
-                _workbook.Save();
+                // كتابة ذرّية: بنكتب ملف مؤقت وبعدين نستبدل الأصلي.
+                // لو العملية اتقطعت في النص، الملف القديم بيفضل سليم ومفيش ملف نص-نص.
+                var temp = Path.ChangeExtension(_path, ".tmp.xlsx");
+                _workbook.SaveAs(temp);
+                File.Move(temp, _path, overwrite: true);
                 _logger.LogInformation("تم حفظ {Count} شيت في {Path} ({Changes} تغيير)", written, _path, _pendingChanges);
             }
 
