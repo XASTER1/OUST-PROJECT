@@ -199,7 +199,7 @@ public class AdminController : ControllerBase
 
         if (user.Role == UserRole.Doctor || user.Role == UserRole.Ta)
         {
-            var hasSections = await _db.Sections.AnyAsync(s => s.DoctorId == id || s.TaId == id);
+            var hasSections = await _db.Sections.AnyAsync(s => s.TaId == id) || await _db.Lectures.AnyAsync(l => l.DoctorId == id);
             if (hasSections)
                 return BadRequest(new { message = "الدكتور/المعيد مسند لسكاشن. لازم تعيد إسناد السكاشن الأول." });
         }
@@ -356,6 +356,27 @@ public class AdminController : ControllerBase
             binary = new { index, comparisons = binaryComparisons, elapsedMs = Math.Round(binaryWatch.Elapsed.TotalMilliseconds, 4) },
             linear = new { index = linearIndex, comparisons = linearComparisons, elapsedMs = Math.Round(linearWatch.Elapsed.TotalMilliseconds, 4) }
         });
+    }
+
+    /// <summary>
+    /// تغيير كلمة مرور حساب بكلمة حقيقية: بتتخزن PBKDF2 نهائي، ومن غير أي علامة مؤقتة.
+    /// (كان أي تعديل على حساب بيرجّعه لباسورد مؤقت ويفرض تغييره.)
+    /// </summary>
+    [HttpPost("users/{id:int}/password")]
+    public async Task<IActionResult> SetUserPassword(int id, [FromBody] ResetPasswordRequest request)
+    {
+        var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == id);
+        if (user == null) return NotFound(new { message = "المستخدم غير موجود." });
+
+        var strength = PasswordPolicy.Check(request?.NewPassword);
+        if (!strength.Ok) return BadRequest(new { message = strength.Message });
+
+        user.PasswordHash = _passwords.Hash(request.NewPassword);
+        user.MustChangePassword = false;
+        _db.Users.Update(user);
+        await _db.SaveChangesAsync();
+
+        return Ok(new { ok = true, id = user.Id, permanent = true });
     }
 
     /// <summary>كتابة فورية لملف Excel (بدل انتظار الحفظ في الخلفية) — مفيدة بعد عمليات كبيرة.</summary>

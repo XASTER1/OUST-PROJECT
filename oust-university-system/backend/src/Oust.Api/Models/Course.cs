@@ -21,6 +21,7 @@ public class Course
     public string PrerequisiteCode { get; set; } = string.Empty;
 
     public List<GradeComponent> Components { get; set; } = new();
+    public List<Lecture> Lectures { get; set; } = new();
     public List<Section> Sections { get; set; } = new();
 
     public string[] TopicList()

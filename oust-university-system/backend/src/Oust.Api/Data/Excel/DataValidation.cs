@@ -74,7 +74,8 @@ public static class DataValidation
         {
             string problem = null;
             if (!courseIds.Contains(section.CourseId)) problem = "مقرر غير موجود";
-            else if (db.Users.FirstOrDefault(u => u.Id == section.DoctorId) == null) problem = "دكتور غير موجود";
+            else if (db.Lectures.FirstOrDefault(l => l.Id == section.LectureId) == null) problem = "محاضرة غير موجودة";
+            else if (db.Users.FirstOrDefault(u => u.Id == db.Lectures.First(l => l.Id == section.LectureId).DoctorId) == null) problem = "دكتور غير موجود";
             else if (db.Users.FirstOrDefault(u => u.Id == section.TaId) == null) problem = "معيد غير موجود";
             else if (string.IsNullOrWhiteSpace(section.Day) || string.IsNullOrWhiteSpace(section.StartTime)) problem = "موعد السكشن ناقص";
 

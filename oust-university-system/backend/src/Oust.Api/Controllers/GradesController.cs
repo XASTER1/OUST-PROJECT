@@ -56,7 +56,7 @@ public class GradesController : ControllerBase
         if (enrollment == null || enrollment.Section == null)
             return NotFound(new { message = "التسجيل غير موجود." });
 
-        var isAllowed = enrollment.Section.DoctorId == userId || enrollment.Section.TaId == userId;
+        var isAllowed = enrollment.Section?.Lecture?.DoctorId == userId || enrollment.Section.TaId == userId;
         if (!isAllowed) return Forbid();
 
         var component = await _db.GradeComponents.FirstOrDefaultAsync(c => c.Id == request.ComponentId);
@@ -110,7 +110,7 @@ public class GradesController : ControllerBase
         if (enrollment == null || enrollment.Section == null)
             return NotFound(new { message = "التسجيل غير موجود." });
 
-        if (enrollment.Section.DoctorId != userId && enrollment.Section.TaId != userId)
+        if (enrollment.Section?.Lecture?.DoctorId != userId && enrollment.Section.TaId != userId)
             return Forbid();
 
         if (!_undo.TryUndo(request.EnrollmentId, request.ComponentId, out var edit))

@@ -7,10 +7,20 @@
   /* ------------------------------ أدوات ------------------------------ */
 
   function esc(value) {
-    return String(value === null || value === undefined ? '' : value)
+    var text = value === null || value === undefined ? '' : String(value);
+    // أي قيمة ناقصة بترجع فاضي بدل ما تظهر "undefined" في الصفحة
+    if (text === 'undefined' || text === 'null') text = '';
+    return text
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
+
+  /// اسم للعرض: بيرجّع شرطة بدل undefined لو القيمة ناقصة (كانت بتظهر "undefined" في الواجهة).
+  function label(value, fallback) {
+    if (value === undefined || value === null || value === '') return fallback === undefined ? '—' : fallback;
+    return value;
+  }
+
 
   function nf(n) {
     if (n === null || n === undefined || n === '') return '—';
@@ -101,6 +111,7 @@
       { id: 'schedule', label: 'الجدول الدراسي', icon: 'calendar' },
       { id: 'grades', label: 'درجاتي', icon: 'chart' },
       { id: 'advisor', label: 'المستشار الذكي', icon: 'bot' },
+      { id: 'attendance', label: 'الحضور والغياب', icon: 'calendar' },
       { id: 'chat', label: 'شات الطلاب', icon: 'chat' },
       { id: 'profile', label: 'حسابي', icon: 'user' }
     ],
@@ -109,6 +120,7 @@
       { id: 'courses', label: 'مقرراتي', icon: 'book' },
       { id: 'grades', label: 'رصد الدرجات', icon: 'chart' },
       { id: 'advisor', label: 'المستشار الذكي', icon: 'bot' },
+      { id: 'attendance', label: 'حضور المحاضرات', icon: 'calendar' },
       { id: 'chat', label: 'رومات الكلية', icon: 'chat' },
       { id: 'profile', label: 'حسابي', icon: 'user' }
     ],
@@ -117,6 +129,7 @@
       { id: 'courses', label: 'المقررات', icon: 'book' },
       { id: 'grades', label: 'رصد درجات السكشن', icon: 'chart' },
       { id: 'advisor', label: 'المستشار الذكي', icon: 'bot' },
+      { id: 'attendance', label: 'حضور السكاشن', icon: 'calendar' },
       { id: 'chat', label: 'رومات الكلية', icon: 'chat' },
       { id: 'profile', label: 'حسابي', icon: 'user' }
     ],
@@ -139,6 +152,7 @@
     chat: ['الشات', 'رومات الكلية والفرقة'],
     users: ['إدارة الحسابات', 'إنشاء وحذف حسابات الطلاب والهيئة المعاونة'],
     faculties: ['الكليات والفرق', 'هيكل الجامعة وإدارة كلمات المرور'],
+    attendance: ['الحضور والغياب', 'نسبتك في كل مقرر مقابل الحد الأدنى 75%'],
     profile: ['حسابي', 'بياناتك وكلمة المرور']
   };
 
@@ -580,7 +594,7 @@
       (data.rows.length ? data.rows.map(function (r, i) {
         return '<tr><td class="num">' + ((page - 1) * data.pageSize + i + 1) + '</td>' +
           '<td class="mono small">' + esc(r.code) + '</td><td>' + esc(r.fullName) + '</td>' +
-          '<td class="small">' + esc(r.facultyName) + '</td><td class="num">' + esc(r.levelNumber || '—') + '</td>' +
+          '<td class="small">' + esc(label(r.facultyName)) + '</td><td class="num">' + esc(r.levelNumber || '—') + '</td>' +
           '<td class="num">' + (r.gpa ? Number(r.gpa).toFixed(2) : '—') + '</td>' +
           '<td class="num"><span class="badge ' + (r.active ? 'badge-green' : 'badge-red') + '">' + (r.active ? 'نشط' : 'موقوف') + '</span></td>' +
           '<td class="num"><button class="btn btn-danger btn-sm" type="button" data-del="' + r.id + '" data-name="' + esc(r.fullName) + '">حذف</button></td></tr>';
@@ -728,7 +742,7 @@
         '<div class="chat-rooms"><div class="chat-rooms-head">الرومات (' + rooms.length + ')</div>' +
         rooms.map(function (r) {
           return '<button type="button" class="room-item' + (r.id === active.id ? ' active' : '') + '" data-room="' + r.id + '">' +
-            esc(r.name) + '<small>' + (r.lastMessage ? esc(r.lastMessage.senderName) + ': ' + esc(String(r.lastMessage.body).slice(0, 40)) : 'مفيش رسائل') + '</small></button>';
+            esc(r.name) + '<small>' + (r.lastMessage ? esc(label(r.lastMessage.senderName)) + ': ' + esc(String(r.lastMessage.body).slice(0, 40)) : 'مفيش رسائل') + '</small></button>';
         }).join('') + '</div>' +
         '<div class="chat-panel">' +
           '<div class="chat-head"><h3>' + esc(active.name) + '</h3>' +
@@ -756,7 +770,7 @@
       body.innerHTML = msgs.map(function (m) {
         var mine = m.mine || (state.user && m.senderId === state.user.id);
         return '<div class="msg' + (mine ? ' mine' : '') + '">' +
-          '<span class="msg-meta">' + esc(m.senderName) + ' · ' + esc(ROLE_LABEL[m.senderRole] || m.senderRole) + ' · ' + esc(fmtTime(m.sentAt)) + '</span>' +
+          '<span class="msg-meta">' + esc(label(m.senderName)) + ' · ' + esc(ROLE_LABEL[m.senderRole] || m.senderRole) + ' · ' + esc(fmtTime(m.sentAt)) + '</span>' +
           '<span class="msg-body">' + esc(m.body) + '</span></div>';
       }).join('');
       if (nearBottom) body.scrollTop = body.scrollHeight;
@@ -875,6 +889,93 @@
     });
   };
 
+
+  /* -------------------------- الحضور والغياب -------------------------- */
+  VIEWS.attendance = async function (root) {
+    var u = state.user;
+    root.innerHTML = '<div class="card"><div class="muted">جارٍ التحميل…</div></div>';
+
+    if (u.role === 'Student') {
+      var data = await Api.attendanceMine();
+      var rows = (data.courses || []).map(function (c) {
+        var cls = c.belowMinimum ? 'notice notice-danger' : '';
+        return '<tr class="' + cls + '"><td>' + esc(c.code) + ' — ' + esc(c.nameAr) + '</td>' +
+          '<td class="num">' + nf(c.lectureAbsences) + ' / ' + nf(c.lectureSessions) + '</td>' +
+          '<td class="num">' + c.lecturePercent + '%</td>' +
+          '<td class="num">' + nf(c.sectionAbsences) + ' / ' + nf(c.sectionSessions) + '</td>' +
+          '<td class="num">' + c.sectionPercent + '%</td>' +
+          '<td class="num"><strong>' + c.percent + '%</strong></td>' +
+          '<td>' + (c.belowMinimum ? '<span class="badge badge-danger">تحت الحد</span>' : '<span class="badge badge-gold">تمام</span>') + '</td></tr>';
+      }).join('');
+
+      root.innerHTML =
+        '<div class="card"><div class="card-head"><h3>نسب الحضور</h3>' +
+          '<span class="pill">الحد الأدنى ' + nf(data.minimum) + '%</span></div>' +
+          (data.belowMinimumCount ? '<div class="notice notice-danger">عندك ' + nf(data.belowMinimumCount) + ' مقرر تحت الحد الأدنى. راجع شؤون الطلاب.</div>' : '') +
+          '<div class="table-wrap"><table class="table"><thead><tr>' +
+            '<th>المقرر</th><th>غياب المحاضرة</th><th>النسبة</th><th>غياب السكشن</th><th>النسبة</th><th>الإجمالي</th><th>الحالة</th>' +
+          '</tr></thead><tbody>' + (rows || '<tr><td colspan="7">مفيش بيانات.</td></tr>') + '</tbody></table></div>' +
+          '<p class="small muted">الحضور بيتسجل من الدكتور (محاضرة) والمعيد (سكشن). الطالب بيشوف النسبة بس.</p>' +
+        '</div>';
+      return;
+    }
+
+    // الدكتور/المعيد: يختار محاضرة أو سكشن ويشوف كشف الحضور
+    var sections = await Api.schedule();
+    var mine = (sections || []);
+    if (!mine.length) {
+      root.innerHTML = '<div class="card"><div class="muted">مفيش سكاشن مسندة ليك.</div></div>';
+      return;
+    }
+
+    var options = mine.map(function (s) {
+      return '<option value="' + s.id + '">' + esc(s.courseCode) + ' — سكشن ' + nf(s.id) + ' (' + esc(s.day) + ')</option>';
+    }).join('');
+
+    root.innerHTML =
+      '<div class="card"><div class="card-head"><h3>كشف الحضور</h3>' +
+        '<select id="att-section" class="input">' + options + '</select></div>' +
+        '<div id="att-body" class="muted">اختار سكشن.</div></div>';
+
+    var select = root.querySelector('#att-section');
+    var body = root.querySelector('#att-body');
+
+    async function loadSection() {
+      body.innerHTML = '<div class="muted">جارٍ التحميل…</div>';
+      var data = await Api.attendanceSection(select.value);
+      var rows = (data.rows || []).map(function (r) {
+        return '<tr><td>' + esc(r.code) + '</td><td>' + esc(label(r.fullName)) + '</td>' +
+          '<td class="num">' + nf(r.lectureAbsences) + '</td><td class="num">' + nf(r.sectionAbsences) + '</td>' +
+          '<td class="num"><strong>' + r.percent + '%</strong></td>' +
+          '<td>' + (r.belowMinimum ? '<span class="badge badge-danger">تحت الحد</span>' : '—') + '</td>' +
+          '<td><button class="btn btn-ghost" data-absent="' + r.enrollmentId + '">سجّل غياب</button></td></tr>';
+      }).join('');
+
+      body.innerHTML = '<div class="table-wrap"><table class="table"><thead><tr>' +
+        '<th>الكود</th><th>الاسم</th><th>غياب محاضرة</th><th>غياب سكشن</th><th>النسبة</th><th>الحالة</th><th></th>' +
+        '</tr></thead><tbody>' + rows + '</tbody></table></div>';
+
+      body.querySelectorAll('[data-absent]').forEach(function (btn) {
+        btn.addEventListener('click', async function () {
+          btn.disabled = true;
+          try {
+            await Api.recordAttendance({
+              enrollmentId: Number(btn.getAttribute('data-absent')),
+              kind: state.user.role === 'Doctor' ? 'Lecture' : 'Section',
+              status: 'Absent'
+            });
+            toast('تم تسجيل الغياب');
+            await loadSection();
+          } catch (e) {
+            toast(e.message || 'تعذّر تسجيل الغياب', 'danger');
+          } finally { btn.disabled = false; }
+        });
+      });
+    }
+
+    select.addEventListener('change', loadSection);
+    await loadSection();
+  };
 
   VIEWS.profile = async function (root) {
     var u = state.user;

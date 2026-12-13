@@ -56,10 +56,20 @@ public static class ExcelEntityMap
         .Col("Weight", e => CellValues.Text(e.Weight), (e, v) => e.Weight = CellValues.Decimal(v))
         .Col("MaxScore", e => CellValues.Text(e.MaxScore), (e, v) => e.MaxScore = CellValues.Decimal(v));
 
-    public static SheetSpec<Section> Sections() => new SheetSpec<Section>("Sections", "tblSections", "Id", e => e.Id, (e, v) => e.Id = v)
+    public static SheetSpec<Lecture> Lectures() => new SheetSpec<Lecture>("Lectures", "tblLectures", "Id", e => e.Id, (e, v) => e.Id = v)
         .Col("Id", e => CellValues.Text(e.Id), (e, v) => e.Id = CellValues.Int(v))
         .Col("CourseId", e => CellValues.Text(e.CourseId), (e, v) => e.CourseId = CellValues.Int(v))
         .Col("DoctorId", e => CellValues.Text(e.DoctorId), (e, v) => e.DoctorId = CellValues.Int(v))
+        .Col("Day", e => e.Day, (e, v) => e.Day = v ?? "")
+        .Col("StartTime", e => e.StartTime, (e, v) => e.StartTime = v ?? "")
+        .Col("EndTime", e => e.EndTime, (e, v) => e.EndTime = v ?? "")
+        .Col("Room", e => e.Room, (e, v) => e.Room = v ?? "")
+        .Col("Capacity", e => CellValues.Text(e.Capacity), (e, v) => e.Capacity = CellValues.Int(v));
+
+    public static SheetSpec<Section> Sections() => new SheetSpec<Section>("Sections", "tblSections", "Id", e => e.Id, (e, v) => e.Id = v)
+        .Col("Id", e => CellValues.Text(e.Id), (e, v) => e.Id = CellValues.Int(v))
+        .Col("CourseId", e => CellValues.Text(e.CourseId), (e, v) => e.CourseId = CellValues.Int(v))
+        .Col("LectureId", e => CellValues.Text(e.LectureId), (e, v) => e.LectureId = CellValues.Int(v))
         .Col("TaId", e => CellValues.Text(e.TaId), (e, v) => e.TaId = CellValues.Int(v))
         .Col("Day", e => e.Day, (e, v) => e.Day = v ?? "")
         .Col("StartTime", e => e.StartTime, (e, v) => e.StartTime = v ?? "")
@@ -83,6 +93,18 @@ public static class ExcelEntityMap
         .Col("Score", e => CellValues.Text(e.Score), (e, v) => e.Score = CellValues.DecimalOrNull(v))
         .Col("EnteredById", e => CellValues.Text(e.EnteredById), (e, v) => e.EnteredById = CellValues.IntOrNull(v))
         .Col("EnteredAt", e => CellValues.Text(e.EnteredAt), (e, v) => e.EnteredAt = CellValues.DateOrNull(v));
+
+    public static SheetSpec<Attendance> Attendance() => new SheetSpec<Attendance>("Attendance", "tblAttendance", "Id", e => e.Id, (e, v) => e.Id = v)
+        .Col("Id", e => CellValues.Text(e.Id), (e, v) => e.Id = CellValues.Int(v))
+        .Col("StudentId", e => CellValues.Text(e.StudentId), (e, v) => e.StudentId = CellValues.Int(v))
+        .Col("SectionId", e => CellValues.Text(e.SectionId), (e, v) => e.SectionId = CellValues.Int(v))
+        .Col("Kind", e => e.Kind, (e, v) => e.Kind = string.IsNullOrWhiteSpace(v) ? "Section" : v)
+        .Col("RefId", e => CellValues.Text(e.RefId), (e, v) => e.RefId = CellValues.Int(v))
+        .Col("SessionDate", e => CellValues.Text(e.SessionDate), (e, v) => e.SessionDate = CellValues.Date(v, DateTime.UtcNow))
+        .Col("Status", e => e.Status.ToString(), (e, v) => e.Status = CellValues.Enum(v, AttendanceStatus.Present))
+        .Col("RecordedById", e => CellValues.Text(e.RecordedById), (e, v) => e.RecordedById = CellValues.IntOrNull(v))
+        .Col("RecordedByRole", e => e.RecordedByRole, (e, v) => e.RecordedByRole = v ?? "")
+        .Col("RecordedAt", e => CellValues.Text(e.RecordedAt), (e, v) => e.RecordedAt = CellValues.DateOrNull(v));
 
     public static SheetSpec<ChatRoom> ChatRooms() => new SheetSpec<ChatRoom>("ChatRooms", "tblChatRooms", "Id", e => e.Id, (e, v) => e.Id = v)
         .Col("Id", e => CellValues.Text(e.Id), (e, v) => e.Id = CellValues.Int(v))

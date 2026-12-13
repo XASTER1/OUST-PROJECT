@@ -113,7 +113,8 @@ public class ReportsController : ControllerBase
                             code = u.Username,
                             name = u.FullName,
                             role = u.Role.ToString(),
-                            sections = _db.Sections.Count(s => s.DoctorId == u.Id || s.TaId == u.Id)
+                            lectures = _db.Lectures.Count(l => l.DoctorId == u.Id),
+                            sections = _db.Sections.Count(s => s.TaId == u.Id)
                         }).ToList()
                 });
 

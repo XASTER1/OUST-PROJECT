@@ -418,15 +418,44 @@
     resetLevelPassword: function (levelId, newPassword) {
       var db = Demo.db();
       var count = 0;
+      var next = String(newPassword || '');
+      if (next.length < 8) return Promise.reject(fail('كلمة المرور الجديدة لازم 8 حروف على الأقل.', 400));
       db.users.forEach(function (u) {
         if (u.role === 'Student' && u.levelId === Number(levelId)) {
-          // إعادة تعيين لكلمة مرور مؤقتة خاصة بكل طالب (مش موحّدة)
-          u.password = global.DemoData.tempPasswordFor(u.code);
-          u.mustChangePassword = true;
+          // كلمة المرور اللي الإدارة حددتها بتتخزن نهائي — مش علامة مؤقتة
+          u.password = next;
+          u.passwordChanged = true;
+          u.mustChangePassword = false;
           count++;
         }
       });
+      global.DemoData.save(db);
       return delay({ updated: count });
+    },
+
+    attendanceMine: function () {
+      // وضع الديمو: مفيش غياب مسجّل، فالنسبة 100% لكل مقرر
+      var mine = demoStudentSummary(currentUser.id);
+      return delay({
+        minimum: 75,
+        belowMinimumCount: 0,
+        courses: mine.items.map(function (c) {
+          return {
+            courseId: c.courseId, code: c.code, nameAr: c.nameAr,
+            lectureAbsences: 0, lectureSessions: 12, lecturePercent: 100,
+            sectionAbsences: 0, sectionSessions: 12, sectionPercent: 100,
+            percent: 100, minimum: 75, belowMinimum: false
+          };
+        })
+      });
+    },
+
+    attendanceSection: function (sectionId) {
+      return Promise.reject(fail('الحضور متاح لما الـAPI يكون شغال.', 400));
+    },
+
+    recordAttendance: function (payload) {
+      return Promise.reject(fail('الحضور متاح لما الـAPI يكون شغال.', 400));
     },
 
     overview: function () {
@@ -668,6 +697,20 @@
       return this.mode === 'api'
         ? request('/api/admin/levels/' + levelId + '/reset-password', { method: 'POST', body: { newPassword: newPassword } })
         : Demo.resetLevelPassword(levelId, newPassword);
+    },
+    attendanceMine: function () {
+      return this.mode === 'api' ? request('/api/attendance/mine') : Demo.attendanceMine();
+    },
+    attendanceSection: function (sectionId) {
+      return this.mode === 'api' ? request('/api/attendance/section/' + sectionId) : Demo.attendanceSection(sectionId);
+    },
+    recordAttendance: function (payload) {
+      return this.mode === 'api'
+        ? request('/api/attendance', { method: 'POST', body: payload })
+        : Demo.recordAttendance(payload);
+    },
+    lecturesMine: function () {
+      return this.mode === 'api' ? request('/api/lectures/mine') : Promise.resolve([]);
     },
     overview: function () { return this.mode === 'api' ? request('/api/admin/overview') : Demo.overview(); },
 

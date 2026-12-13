@@ -92,35 +92,45 @@ public class DashboardController : ControllerBase
 
     private async Task FillStaffAsync(DashboardDto dashboard, AppUser staff)
     {
-        var sections = await _db.Sections
-            
-            
-            .Where(s => staff.Role == UserRole.Doctor ? s.DoctorId == staff.Id : s.TaId == staff.Id)
-            .ToListAsync();
+        var isDoctor = staff.Role == UserRole.Doctor;
+
+        var lectures = isDoctor
+            ? _db.Lectures.Where(l => l.DoctorId == staff.Id).OrderBy(l => l.Id).ToList()
+            : _db.Lectures.Where(l => l.Sections.Any(s => s.TaId == staff.Id)).OrderBy(l => l.Id).ToList();
+
+        var sections = isDoctor
+            ? lectures.SelectMany(l => l.Sections).ToList()
+            : _db.Sections.Where(s => s.TaId == staff.Id).OrderBy(s => s.Id).ToList();
 
         var studentCount = sections.SelectMany(s => s.Enrollments).Select(e => e.StudentId).Distinct().Count();
-        var courseCount = sections.Select(s => s.CourseId).Distinct().Count();
+        var courseCount = lectures.Select(l => l.CourseId).Distinct().Count();
         var rooms = await _db.ChatRooms.CountAsync(r => r.FacultyId == staff.FacultyId);
 
         dashboard.Stats.Add(new StatDto
         {
-            Label = "السكاشن المسندة",
-            Value = sections.Count,
-            Foot = staff.Role == UserRole.Doctor ? "دكتور المادة" : "معيد السكشن"
+            Label = isDoctor ? "المحاضرات المسندة" : "السكاشن المسندة",
+            Value = isDoctor ? lectures.Count : sections.Count,
+            Foot = isDoctor ? "دكتور المادة" : "معيد السكشن"
         });
-        dashboard.Stats.Add(new StatDto { Label = "عدد الطلاب", Value = studentCount, Foot = "في كل سكاشنك" });
+        dashboard.Stats.Add(new StatDto { Label = "عدد الطلاب", Value = studentCount, Foot = isDoctor ? "في سكاشن محاضراتك" : "في سكاشنك" });
         dashboard.Stats.Add(new StatDto { Label = "المقررات", Value = courseCount, Foot = "مقررات الترم" });
         dashboard.Stats.Add(new StatDto { Label = "رومات الكلية", Value = rooms, Foot = "متاحة للمحادثة" });
 
         dashboard.Cards.Add(new CardDto
         {
-            Title = "سكاشنك",
+            Title = isDoctor ? "محاضراتك" : "سكاشنك",
             Type = "schedule",
-            Items = sections.Take(5).Select(s => new CardItemDto
-            {
-                Title = $"{s.Course?.Code} — سكشن {s.Id}",
-                Meta = $"{s.Day} {s.StartTime}-{s.EndTime} · {s.Room}"
-            }).ToList()
+            Items = isDoctor
+                ? lectures.Take(5).Select(l => new CardItemDto
+                {
+                    Title = $"{l.Course?.Code} — محاضرة {l.Id}",
+                    Meta = $"{l.Day} {l.StartTime}-{l.EndTime} · {l.Room}"
+                }).ToList()
+                : sections.Take(5).Select(s => new CardItemDto
+                {
+                    Title = $"{s.Course?.Code} — سكشن {s.Id}",
+                    Meta = $"{s.Day} {s.StartTime}-{s.EndTime} · {s.Room}"
+                }).ToList()
         });
     }
 

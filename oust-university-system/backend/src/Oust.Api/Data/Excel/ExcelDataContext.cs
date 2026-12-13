@@ -39,11 +39,13 @@ public sealed class ExcelDataContext
         Users = Track(ExcelEntityMap.Users());
         Courses = Track(ExcelEntityMap.Courses());
         GradeComponents = Track(ExcelEntityMap.GradeComponents());
+        Lectures = Track(ExcelEntityMap.Lectures());
         Sections = Track(ExcelEntityMap.Sections());
         Enrollments = Track(ExcelEntityMap.Enrollments());
         GradeEntries = Track(ExcelEntityMap.GradeEntries());
         ChatRooms = Track(ExcelEntityMap.ChatRooms());
         ChatMessages = Track(ExcelEntityMap.ChatMessages());
+        Attendance = Track(ExcelEntityMap.Attendance());
         Data = Track(ExcelEntityMap.Data());
         LoginSessions = Track(ExcelEntityMap.LoginSessions());
 
@@ -57,11 +59,13 @@ public sealed class ExcelDataContext
     public ExcelTable<AppUser> Users { get; }
     public ExcelTable<Course> Courses { get; }
     public ExcelTable<GradeComponent> GradeComponents { get; }
+    public ExcelTable<Lecture> Lectures { get; }
     public ExcelTable<Section> Sections { get; }
     public ExcelTable<Enrollment> Enrollments { get; }
     public ExcelTable<GradeEntry> GradeEntries { get; }
     public ExcelTable<ChatRoom> ChatRooms { get; }
     public ExcelTable<ChatMessage> ChatMessages { get; }
+    public ExcelTable<Attendance> Attendance { get; }
     public ExcelTable<DataLogEntry> Data { get; }
     public ExcelTable<LoginSession> LoginSessions { get; }
 
@@ -128,11 +132,13 @@ public sealed class ExcelDataContext
         LoadTable(Users);
         LoadTable(Courses);
         LoadTable(GradeComponents);
+        LoadTable(Lectures);
         LoadTable(Sections);
         LoadTable(Enrollments);
         LoadTable(GradeEntries);
         LoadTable(ChatRooms);
         LoadTable(ChatMessages);
+        LoadTable(Attendance);
         LoadTable(Data);
         LoadTable(LoginSessions);
     }
@@ -171,7 +177,7 @@ public sealed class ExcelDataContext
                 string value = string.Empty;
                 if (headerIndex.TryGetValue(column.Header, out var col))
                 {
-                    value = sheet.Cell(r, col).GetFormattedString().Trim();
+                    value = sheet.Cell(r, col).GetString().Trim();
                 }
                 buffer[i] = value;
                 if (value.Length > 0) any = true;
@@ -204,6 +210,7 @@ public sealed class ExcelDataContext
         var levels = Levels.Items.ToDictionary(l => l.Id);
         var users = Users.Items.ToDictionary(u => u.Id);
         var courses = Courses.Items.ToDictionary(c => c.Id);
+        var lectures = Lectures.Items.ToDictionary(l => l.Id);
         var sections = Sections.Items.ToDictionary(s => s.Id);
         var enrollments = Enrollments.Items.ToDictionary(e => e.Id);
         var components = GradeComponents.Items.ToDictionary(c => c.Id);
@@ -224,6 +231,7 @@ public sealed class ExcelDataContext
         foreach (var course in courses.Values)
         {
             course.Components.Clear();
+            course.Lectures.Clear();
             course.Sections.Clear();
         }
         foreach (var component in components.Values) component.Entries.Clear();
@@ -262,11 +270,19 @@ public sealed class ExcelDataContext
             component.Course?.Components.Add(component);
         }
 
+        foreach (var lecture in lectures.Values)
+        {
+            lecture.Course = courses.TryGetValue(lecture.CourseId, out var c) ? c : null;
+            lecture.Course?.Lectures.Add(lecture);
+            lecture.Doctor = users.TryGetValue(lecture.DoctorId, out var d) ? d : null;
+        }
+
         foreach (var section in sections.Values)
         {
             section.Course = courses.TryGetValue(section.CourseId, out var c) ? c : null;
             section.Course?.Sections.Add(section);
-            section.Doctor = users.TryGetValue(section.DoctorId, out var d) ? d : null;
+            section.Lecture = lectures.TryGetValue(section.LectureId, out var lec) ? lec : null;
+            section.Lecture?.Sections.Add(section);
             section.TeachingAssistant = users.TryGetValue(section.TaId, out var t) ? t : null;
         }
 
@@ -327,11 +343,17 @@ public sealed class ExcelDataContext
                 component.Course = Courses.FirstOrDefault(c => c.Id == component.CourseId);
                 component.Course?.Components.Add(component);
                 break;
+            case Lecture lecture:
+                lecture.Course = Courses.FirstOrDefault(c => c.Id == lecture.CourseId);
+                lecture.Doctor = Users.FirstOrDefault(u => u.Id == lecture.DoctorId);
+                lecture.Course?.Lectures.Add(lecture);
+                break;
             case Section section:
                 section.Course = Courses.FirstOrDefault(c => c.Id == section.CourseId);
-                section.Doctor = Users.FirstOrDefault(u => u.Id == section.DoctorId);
+                section.Lecture = Lectures.FirstOrDefault(l => l.Id == section.LectureId);
                 section.TeachingAssistant = Users.FirstOrDefault(u => u.Id == section.TaId);
                 section.Course?.Sections.Add(section);
+                section.Lecture?.Sections.Add(section);
                 break;
             case Enrollment enrollment:
                 enrollment.Student = Users.FirstOrDefault(u => u.Id == enrollment.StudentId);
@@ -386,9 +408,9 @@ public sealed class ExcelDataContext
             {
                 return _dirty
                     || Faculties.IsDirty || Levels.IsDirty || Users.IsDirty || Courses.IsDirty
-                    || GradeComponents.IsDirty || Sections.IsDirty || Enrollments.IsDirty
+                    || GradeComponents.IsDirty || Lectures.IsDirty || Sections.IsDirty || Enrollments.IsDirty
                     || GradeEntries.IsDirty || ChatRooms.IsDirty || ChatMessages.IsDirty
-                    || Data.IsDirty || LoginSessions.IsDirty;
+                    || Attendance.IsDirty || Data.IsDirty || LoginSessions.IsDirty;
             }
         }
     }
@@ -400,7 +422,7 @@ public sealed class ExcelDataContext
         {
             var anyDirty = _dirty
                 || Faculties.IsDirty || Levels.IsDirty || Users.IsDirty || Courses.IsDirty
-                || GradeComponents.IsDirty || Sections.IsDirty || Enrollments.IsDirty
+                || GradeComponents.IsDirty || Lectures.IsDirty || Sections.IsDirty || Enrollments.IsDirty
                 || GradeEntries.IsDirty || ChatRooms.IsDirty || ChatMessages.IsDirty
                 || Data.IsDirty || LoginSessions.IsDirty;
 
@@ -417,11 +439,13 @@ public sealed class ExcelDataContext
             written += WriteTable(Users);
             written += WriteTable(Courses);
             written += WriteTable(GradeComponents);
-            written += WriteTable(Sections);
+            written += WriteTable(Lectures);
+        written += WriteTable(Sections);
             written += WriteTable(Enrollments);
             written += WriteTable(GradeEntries);
             written += WriteTable(ChatRooms);
             written += WriteTable(ChatMessages);
+            written += WriteTable(Attendance);
             written += WriteTable(Data);
             written += WriteTable(LoginSessions);
 
@@ -458,11 +482,13 @@ public sealed class ExcelDataContext
         Users.MarkSaved();
         Courses.MarkSaved();
         GradeComponents.MarkSaved();
+        Lectures.MarkSaved();
         Sections.MarkSaved();
         Enrollments.MarkSaved();
         GradeEntries.MarkSaved();
         ChatRooms.MarkSaved();
         ChatMessages.MarkSaved();
+        Attendance.MarkSaved();
         Data.MarkSaved();
         LoginSessions.MarkSaved();
     }
@@ -531,11 +557,13 @@ public sealed class ExcelDataContext
         AddDiff(Users, entries);
         AddDiff(Courses, entries);
         AddDiff(GradeComponents, entries);
+        AddDiff(Lectures, entries);
         AddDiff(Sections, entries);
         AddDiff(Enrollments, entries);
         AddDiff(GradeEntries, entries);
         AddDiff(ChatRooms, entries);
         AddDiff(ChatMessages, entries);
+        AddDiff(Attendance, entries);
         return entries;
     }
 
@@ -627,11 +655,13 @@ public sealed class ExcelDataContext
         foreach (var (sheet, rows) in SnapshotOf(Users)) snapshot[sheet] = rows;
         foreach (var (sheet, rows) in SnapshotOf(Courses)) snapshot[sheet] = rows;
         foreach (var (sheet, rows) in SnapshotOf(GradeComponents)) snapshot[sheet] = rows;
+        foreach (var (sheet, rows) in SnapshotOf(Lectures)) snapshot[sheet] = rows;
         foreach (var (sheet, rows) in SnapshotOf(Sections)) snapshot[sheet] = rows;
         foreach (var (sheet, rows) in SnapshotOf(Enrollments)) snapshot[sheet] = rows;
         foreach (var (sheet, rows) in SnapshotOf(GradeEntries)) snapshot[sheet] = rows;
         foreach (var (sheet, rows) in SnapshotOf(ChatRooms)) snapshot[sheet] = rows;
         foreach (var (sheet, rows) in SnapshotOf(ChatMessages)) snapshot[sheet] = rows;
+        foreach (var (sheet, rows) in SnapshotOf(Attendance)) snapshot[sheet] = rows;
         _snapshot = snapshot;
     }
 
