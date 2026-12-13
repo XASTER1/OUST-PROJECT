@@ -412,5 +412,8 @@ table.table td.num, table.table th.num { text-align: center; font-variant-numeri
 
 /* على الموبايل: نخفي أعمدة العدّاد ونكبّر الباقي عشان زراير غياب/حضور تبان من غير سحب أفقي */
 @media (max-width: 640px) {
-  .att-count { display: none; }
+  .att-count, .att-code { display: none; }
+  #att-body .table th, #att-body .table td { padding: 8px 6px; }
+  #att-body .table .btn { padding: 6px 9px; font-size: 12.5px; }
+  #att-body .table td.nowrap { white-space: nowrap; }
 }
