@@ -7,10 +7,20 @@
   /* ------------------------------ أدوات ------------------------------ */
 
   function esc(value) {
-    return String(value === null || value === undefined ? '' : value)
+    var text = value === null || value === undefined ? '' : String(value);
+    // أي قيمة ناقصة بترجع فاضي بدل ما تظهر "undefined" في الصفحة
+    if (text === 'undefined' || text === 'null') text = '';
+    return text
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
+
+  /// اسم للعرض: بيرجّع شرطة بدل undefined لو القيمة ناقصة (كانت بتظهر "undefined" في الواجهة).
+  function label(value, fallback) {
+    if (value === undefined || value === null || value === '') return fallback === undefined ? '—' : fallback;
+    return value;
+  }
+
 
   function nf(n) {
     if (n === null || n === undefined || n === '') return '—';
@@ -580,7 +590,7 @@
       (data.rows.length ? data.rows.map(function (r, i) {
         return '<tr><td class="num">' + ((page - 1) * data.pageSize + i + 1) + '</td>' +
           '<td class="mono small">' + esc(r.code) + '</td><td>' + esc(r.fullName) + '</td>' +
-          '<td class="small">' + esc(r.facultyName) + '</td><td class="num">' + esc(r.levelNumber || '—') + '</td>' +
+          '<td class="small">' + esc(label(r.facultyName)) + '</td><td class="num">' + esc(r.levelNumber || '—') + '</td>' +
           '<td class="num">' + (r.gpa ? Number(r.gpa).toFixed(2) : '—') + '</td>' +
           '<td class="num"><span class="badge ' + (r.active ? 'badge-green' : 'badge-red') + '">' + (r.active ? 'نشط' : 'موقوف') + '</span></td>' +
           '<td class="num"><button class="btn btn-danger btn-sm" type="button" data-del="' + r.id + '" data-name="' + esc(r.fullName) + '">حذف</button></td></tr>';
@@ -728,7 +738,7 @@
         '<div class="chat-rooms"><div class="chat-rooms-head">الرومات (' + rooms.length + ')</div>' +
         rooms.map(function (r) {
           return '<button type="button" class="room-item' + (r.id === active.id ? ' active' : '') + '" data-room="' + r.id + '">' +
-            esc(r.name) + '<small>' + (r.lastMessage ? esc(r.lastMessage.senderName) + ': ' + esc(String(r.lastMessage.body).slice(0, 40)) : 'مفيش رسائل') + '</small></button>';
+            esc(r.name) + '<small>' + (r.lastMessage ? esc(label(r.lastMessage.senderName)) + ': ' + esc(String(r.lastMessage.body).slice(0, 40)) : 'مفيش رسائل') + '</small></button>';
         }).join('') + '</div>' +
         '<div class="chat-panel">' +
           '<div class="chat-head"><h3>' + esc(active.name) + '</h3>' +
@@ -756,7 +766,7 @@
       body.innerHTML = msgs.map(function (m) {
         var mine = m.mine || (state.user && m.senderId === state.user.id);
         return '<div class="msg' + (mine ? ' mine' : '') + '">' +
-          '<span class="msg-meta">' + esc(m.senderName) + ' · ' + esc(ROLE_LABEL[m.senderRole] || m.senderRole) + ' · ' + esc(fmtTime(m.sentAt)) + '</span>' +
+          '<span class="msg-meta">' + esc(label(m.senderName)) + ' · ' + esc(ROLE_LABEL[m.senderRole] || m.senderRole) + ' · ' + esc(fmtTime(m.sentAt)) + '</span>' +
           '<span class="msg-body">' + esc(m.body) + '</span></div>';
       }).join('');
       if (nearBottom) body.scrollTop = body.scrollHeight;

@@ -14,9 +14,9 @@ public static class Mappers
         FullName = user.FullName,
         Role = user.Role.ToString(),
         FacultyId = user.FacultyId,
-        FacultyName = user.Faculty?.NameAr,
+        FacultyName = user.Faculty?.NameAr ?? string.Empty,
         LevelId = user.LevelId,
-        LevelName = user.Level?.NameAr,
+        LevelName = user.Level?.NameAr ?? string.Empty,
         MustChangePassword = user.MustChangePassword,
         Email = user.Email,
         Gpa = user.Gpa
