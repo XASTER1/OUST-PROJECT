@@ -970,31 +970,43 @@
       body.innerHTML = '<div class="muted">جارٍ التحميل…</div>';
       var data = isDoctor ? await Api.attendanceLecture(select.value) : await Api.attendanceSection(select.value);
       var rows = (data.rows || []).map(function (r) {
+        // الحالة من الـAPI: جلسة النهاردة بس (Present / Absent / Excused) أو null لو مفيش تسجيل
+        var st = r.sessionStatus;
+        var stateBadge = st === 'Absent' ? '<span class="badge badge-danger">غائب</span>'
+          : st === 'Present' ? '<span class="badge badge-gold">حاضر</span>'
+          : st === 'Excused' ? '<span class="badge">غياب بعذر</span>'
+          : '<span class="muted">—</span>';
         return '<tr><td>' + esc(r.code) + '</td><td>' + esc(label(r.fullName)) + '</td>' +
           '<td class="num">' + nf(r.lectureAbsences) + '</td><td class="num">' + nf(r.sectionAbsences) + '</td>' +
           '<td class="num"><strong>' + r.percent + '%</strong></td>' +
-          '<td>' + (r.belowMinimum ? '<span class="badge badge-danger">تحت الحد</span>' : '—') + '</td>' +
-          '<td><button class="btn btn-ghost" data-absent="' + r.enrollmentId + '">سجّل غياب</button></td></tr>';
+          '<td>' + stateBadge + (r.belowMinimum ? ' <span class="badge badge-danger">تحت الحد</span>' : '') + '</td>' +
+          '<td class="nowrap">' +
+            '<button class="btn btn-ghost' + (st === 'Absent' ? ' is-active' : '') + '" data-mark="Absent" data-enrollment="' + r.enrollmentId + '">غياب</button> ' +
+            '<button class="btn btn-ghost' + (st === 'Present' ? ' is-active' : '') + '" data-mark="Present" data-enrollment="' + r.enrollmentId + '">حضور</button>' +
+          '</td></tr>';
       }).join('');
 
       body.innerHTML = '<div class="table-wrap"><table class="table"><thead><tr>' +
-        '<th>الكود</th><th>الاسم</th><th>غياب محاضرة</th><th>غياب سكشن</th><th>النسبة</th><th>الحالة</th><th></th>' +
+        '<th>الكود</th><th>الاسم</th><th>غياب محاضرة</th><th>غياب سكشن</th><th>النسبة</th><th>الحالة</th><th>غياب / حضور</th>' +
         '</tr></thead><tbody>' + rows + '</tbody></table></div>';
 
-      body.querySelectorAll('[data-absent]').forEach(function (btn) {
+      body.querySelectorAll('[data-mark]').forEach(function (btn) {
         btn.addEventListener('click', async function () {
-          btn.disabled = true;
+          var status = btn.getAttribute('data-mark');
+          body.querySelectorAll('[data-mark]').forEach(function (b) { b.disabled = true; });
           try {
             await Api.recordAttendance({
-              enrollmentId: Number(btn.getAttribute('data-absent')),
+              enrollmentId: Number(btn.getAttribute('data-enrollment')),
               kind: state.user.role === 'Doctor' ? 'Lecture' : 'Section',
-              status: 'Absent'
+              status: status
             });
-            toast('تم تسجيل الغياب');
+            toast(status === 'Absent' ? 'تم تسجيل الغياب' : 'تم تسجيل الحضور');
             await loadSection();
           } catch (e) {
-            toast(e.message || 'تعذّر تسجيل الغياب', 'danger');
-          } finally { btn.disabled = false; }
+            toast(e.message || 'تعذّر تسجيل الحضور والغياب', 'danger');
+          } finally {
+            body.querySelectorAll('[data-mark]').forEach(function (b) { b.disabled = false; });
+          }
         });
       });
     }
