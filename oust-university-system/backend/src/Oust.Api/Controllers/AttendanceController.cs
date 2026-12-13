@@ -42,9 +42,9 @@ public class AttendanceController : ControllerBase
         {
             var course = _db.Courses.FirstOrDefault(c => c.Id == enrollment.CourseId);
             var lectureAbsences = _db.Attendance.Count(a => a.StudentId == studentId && a.SectionId == enrollment.SectionId
-                                                              && a.Kind == "Lecture" && a.Status != AttendanceStatus.Excused);
+                                                              && a.Kind == "Lecture" && a.Status == AttendanceStatus.Absent);
             var sectionAbsences = _db.Attendance.Count(a => a.StudentId == studentId && a.SectionId == enrollment.SectionId
-                                                              && a.Kind == "Section" && a.Status != AttendanceStatus.Excused);
+                                                              && a.Kind == "Section" && a.Status == AttendanceStatus.Absent);
 
             var lecturePercent = Percent(lectureAbsences, LectureSessionsPerCourse);
             var sectionPercent = Percent(sectionAbsences, SectionSessionsPerCourse);
@@ -89,13 +89,14 @@ public class AttendanceController : ControllerBase
         var isTa = section.TaId == userId;
         if (role != UserRole.Admin && !isDoctorOfLecture && !isTa) return Forbid();
 
+        var today = DateTime.UtcNow.Date;
         var rows = _db.Enrollments.Where(e => e.SectionId == id).Select(enrollment =>
         {
             var student = _db.Users.FirstOrDefault(u => u.Id == enrollment.StudentId);
             var lectureAbsences = _db.Attendance.Count(a => a.StudentId == enrollment.StudentId && a.SectionId == id
-                                                            && a.Kind == "Lecture" && a.Status != AttendanceStatus.Excused);
+                                                            && a.Kind == "Lecture" && a.Status == AttendanceStatus.Absent);
             var sectionAbsences = _db.Attendance.Count(a => a.StudentId == enrollment.StudentId && a.SectionId == id
-                                                            && a.Kind == "Section" && a.Status != AttendanceStatus.Excused);
+                                                            && a.Kind == "Section" && a.Status == AttendanceStatus.Absent);
             var lecturePercent = Percent(lectureAbsences, LectureSessionsPerCourse);
             var sectionPercent = Percent(sectionAbsences, SectionSessionsPerCourse);
             return new
@@ -109,11 +110,12 @@ public class AttendanceController : ControllerBase
                 lecturePercent,
                 sectionPercent,
                 percent = Math.Round((lecturePercent + sectionPercent) / 2, 1),
-                belowMinimum = (lecturePercent + sectionPercent) / 2 < MinimumPercent
+                belowMinimum = (lecturePercent + sectionPercent) / 2 < MinimumPercent,
+                sessionStatus = StatusFor(enrollment.StudentId, enrollment.SectionId, "Section", enrollment.SectionId, today)
             };
         }).ToList();
 
-        return Ok(new { sectionId = id, minimum = MinimumPercent, rows });
+        return Ok(new { sectionId = id, minimum = MinimumPercent, today = today.ToString("yyyy-MM-dd"), rows });
     }
 
     /// <summary>كشف حضور محاضرة كاملة (كل سكاشنها) — للدكتور صاحب المحاضرة أو الإدارة.</summary>
@@ -128,15 +130,16 @@ public class AttendanceController : ControllerBase
         if (lecture == null) return NotFound(new { message = "المحاضرة غير موجودة." });
         if (role != UserRole.Admin && lecture.DoctorId != userId) return Forbid();
 
+        var today = DateTime.UtcNow.Date;
         var rows = lecture.Sections
             .SelectMany(section => _db.Enrollments.Where(e => e.SectionId == section.Id).Select(enrollment => new { section, enrollment }))
             .Select(pair =>
             {
                 var student = _db.Users.FirstOrDefault(u => u.Id == pair.enrollment.StudentId);
                 var lectureAbsences = _db.Attendance.Count(a => a.StudentId == pair.enrollment.StudentId && a.SectionId == pair.section.Id
-                                                                  && a.Kind == "Lecture" && a.Status != AttendanceStatus.Excused);
+                                                                  && a.Kind == "Lecture" && a.Status == AttendanceStatus.Absent);
                 var sectionAbsences = _db.Attendance.Count(a => a.StudentId == pair.enrollment.StudentId && a.SectionId == pair.section.Id
-                                                                  && a.Kind == "Section" && a.Status != AttendanceStatus.Excused);
+                                                                  && a.Kind == "Section" && a.Status == AttendanceStatus.Absent);
                 var lecturePercent = Percent(lectureAbsences, LectureSessionsPerCourse);
                 var sectionPercent = Percent(sectionAbsences, SectionSessionsPerCourse);
                 return new
@@ -151,13 +154,22 @@ public class AttendanceController : ControllerBase
                     lecturePercent,
                     sectionPercent,
                     percent = Math.Round((lecturePercent + sectionPercent) / 2, 1),
-                    belowMinimum = (lecturePercent + sectionPercent) / 2 < MinimumPercent
+                    belowMinimum = (lecturePercent + sectionPercent) / 2 < MinimumPercent,
+                    sessionStatus = StatusFor(pair.enrollment.StudentId, pair.section.Id, "Lecture", pair.section.LectureId, today)
                 };
             })
             .OrderBy(r => r.code)
             .ToList();
 
-        return Ok(new { lectureId = id, minimum = MinimumPercent, rows });
+        return Ok(new { lectureId = id, minimum = MinimumPercent, today = today.ToString("yyyy-MM-dd"), rows });
+    }
+
+    /// <summary>حالة الطالب في جلسة النهاردة (Present / Absent / Excused) أو null لو لسه مفيش تسجيل.</summary>
+    private string StatusFor(int studentId, int sectionId, string kind, int refId, DateTime date)
+    {
+        var row = _db.Attendance.FirstOrDefault(a => a.StudentId == studentId && a.SectionId == sectionId
+                                                     && a.Kind == kind && a.RefId == refId && a.SessionDate.Date == date);
+        return row?.Status.ToString();
     }
 
     /// <summary>
