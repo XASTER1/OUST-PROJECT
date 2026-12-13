@@ -492,11 +492,12 @@
 
     /* دكتور / معيد: رصد الدرجات */
     var secs = await Api.schedule();
-    if (!secs.length) { root.innerHTML = '<div class="card empty"><h3>مفيش سكاشن مسندة ليك</h3></div>'; return; }
+    var unit = state.user.role === 'Doctor' ? 'محاضرات' : 'سكاشن';
+    if (!secs.length) { root.innerHTML = '<div class="card empty"><h3>مفيش ' + unit + ' مسندة ليك</h3></div>'; return; }
     var activeId = state.params.sectionId || secs[0].id;
     root.innerHTML =
       '<div class="card" style="margin-bottom:1rem"><div class="row">' +
-        '<label for="sec-select" class="small"><strong>السكشن:</strong></label>' +
+        '<label for="sec-select" class="small"><strong>' + (state.user.role === 'Doctor' ? 'المحاضرة:' : 'السكشن:') + '</strong></label>' +
         '<select id="sec-select" style="max-width:420px">' +
         secs.map(function (s) {
           return '<option value="' + s.id + '"' + (String(s.id) === String(activeId) ? ' selected' : '') + '>' +
@@ -921,15 +922,17 @@
     }
 
     // الدكتور/المعيد: يختار محاضرة أو سكشن ويشوف كشف الحضور
-    var sections = await Api.schedule();
-    var mine = (sections || []);
+    var isDoctor = state.user.role === 'Doctor';
+    var mine = isDoctor ? await Api.lecturesMine() : await Api.schedule();
+    mine = mine || [];
     if (!mine.length) {
-      root.innerHTML = '<div class="card"><div class="muted">مفيش سكاشن مسندة ليك.</div></div>';
+      root.innerHTML = '<div class="card"><div class="muted">مفيش ' + (isDoctor ? 'محاضرات' : 'سكاشن') + ' مسندة ليك.</div></div>';
       return;
     }
 
     var options = mine.map(function (s) {
-      return '<option value="' + s.id + '">' + esc(s.courseCode) + ' — سكشن ' + nf(s.id) + ' (' + esc(s.day) + ')</option>';
+      var kind = isDoctor ? 'محاضرة ' + nf(s.id) : 'سكشن ' + nf(s.id);
+      return '<option value="' + s.id + '">' + esc(s.courseCode) + ' — ' + kind + ' (' + esc(s.day) + ')</option>';
     }).join('');
 
     root.innerHTML =
@@ -942,7 +945,7 @@
 
     async function loadSection() {
       body.innerHTML = '<div class="muted">جارٍ التحميل…</div>';
-      var data = await Api.attendanceSection(select.value);
+      var data = isDoctor ? await Api.attendanceLecture(select.value) : await Api.attendanceSection(select.value);
       var rows = (data.rows || []).map(function (r) {
         return '<tr><td>' + esc(r.code) + '</td><td>' + esc(label(r.fullName)) + '</td>' +
           '<td class="num">' + nf(r.lectureAbsences) + '</td><td class="num">' + nf(r.sectionAbsences) + '</td>' +

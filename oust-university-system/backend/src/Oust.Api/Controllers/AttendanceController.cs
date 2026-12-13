@@ -116,6 +116,50 @@ public class AttendanceController : ControllerBase
         return Ok(new { sectionId = id, minimum = MinimumPercent, rows });
     }
 
+    /// <summary>كشف حضور محاضرة كاملة (كل سكاشنها) — للدكتور صاحب المحاضرة أو الإدارة.</summary>
+    [HttpGet("lecture/{id:int}")]
+    [Authorize(Roles = "Doctor,Admin")]
+    public IActionResult ForLecture(int id)
+    {
+        var userId = User.GetUserId();
+        var role = User.GetRole();
+
+        var lecture = _db.Lectures.FirstOrDefault(l => l.Id == id);
+        if (lecture == null) return NotFound(new { message = "المحاضرة غير موجودة." });
+        if (role != UserRole.Admin && lecture.DoctorId != userId) return Forbid();
+
+        var rows = lecture.Sections
+            .SelectMany(section => _db.Enrollments.Where(e => e.SectionId == section.Id).Select(enrollment => new { section, enrollment }))
+            .Select(pair =>
+            {
+                var student = _db.Users.FirstOrDefault(u => u.Id == pair.enrollment.StudentId);
+                var lectureAbsences = _db.Attendance.Count(a => a.StudentId == pair.enrollment.StudentId && a.SectionId == pair.section.Id
+                                                                  && a.Kind == "Lecture" && a.Status != AttendanceStatus.Excused);
+                var sectionAbsences = _db.Attendance.Count(a => a.StudentId == pair.enrollment.StudentId && a.SectionId == pair.section.Id
+                                                                  && a.Kind == "Section" && a.Status != AttendanceStatus.Excused);
+                var lecturePercent = Percent(lectureAbsences, LectureSessionsPerCourse);
+                var sectionPercent = Percent(sectionAbsences, SectionSessionsPerCourse);
+                return new
+                {
+                    enrollmentId = pair.enrollment.Id,
+                    sectionId = pair.section.Id,
+                    studentId = pair.enrollment.StudentId,
+                    code = student?.Username ?? string.Empty,
+                    fullName = student?.FullName ?? string.Empty,
+                    lectureAbsences,
+                    sectionAbsences,
+                    lecturePercent,
+                    sectionPercent,
+                    percent = Math.Round((lecturePercent + sectionPercent) / 2, 1),
+                    belowMinimum = (lecturePercent + sectionPercent) / 2 < MinimumPercent
+                };
+            })
+            .OrderBy(r => r.code)
+            .ToList();
+
+        return Ok(new { lectureId = id, minimum = MinimumPercent, rows });
+    }
+
     /// <summary>
     /// تسجيل غياب أو حضور. الدكتور للمحاضرة بس، والمعيد للسكشن بس،
     /// والطالب ممنوع تمامًا (403 من الـAuthorize).

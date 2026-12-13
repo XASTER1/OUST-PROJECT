@@ -251,6 +251,20 @@
 
       /* الهيئة المعاونة */
       var names = STAFF_NAMES[f.code];
+
+      // 5 دكاترة و10 معيدين لكل كلية — نفس أعداد ملف البيانات في الباك إند.
+      var doctorsTarget = 5, tasTarget = 10;
+      while (names.doctors.length < doctorsTarget) {
+        var di = names.doctors.length;
+        var dseed = hash(f.code + '-DR-' + di);
+        names.doctors.push('د. ' + pick(FIRST_NAMES, dseed) + ' ' + pick(FAMILY_NAMES, dseed >>> 7));
+      }
+      while (names.tas.length < tasTarget) {
+        var ti = names.tas.length;
+        var tseed = hash(f.code + '-TA-' + ti);
+        names.tas.push('م. ' + pick(FIRST_NAMES, tseed) + ' ' + pick(FAMILY_NAMES, tseed >>> 7));
+      }
+
       var doctors = [], tas = [];
       names.doctors.forEach(function (name, i) {
         var d = {
@@ -287,7 +301,7 @@
         for (var s = 1; s <= STUDENTS_PER_LEVEL; s++) {
           var code = f.code + '-' + lv + '-' + pad(s, 4);
           var seed = hash(code);
-          var fullName = pick(FIRST_NAMES, seed) + ' ' + pick(FAMILY_NAMES, seed >> 5) + ' ' + pick(FAMILY_NAMES, seed >> 11);
+          var fullName = pick(FIRST_NAMES, seed) + ' ' + pick(FAMILY_NAMES, seed >>> 5) + ' ' + pick(FAMILY_NAMES, seed >>> 11);
           var st = {
             id: ++userId, username: code, code: code, fullName: fullName,
             role: 'Student', email: f.code.toLowerCase() + code.split('-')[1] + code.split('-')[2] + '@student.oust.edu.eg',
