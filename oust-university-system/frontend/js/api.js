@@ -336,8 +336,9 @@
 
     sendMessage: function (roomId, body) {
       var db = Demo.db(), u = currentUser;
+      var maxId = db.messages.reduce(function (max, m) { return Math.max(max, Number(m.id) || 0); }, 0);
       var msg = {
-        id: db.messages.length + 1, roomId: Number(roomId), senderId: u.id,
+        id: maxId + 1, roomId: Number(roomId), senderId: u.id,
         senderName: u.fullName, senderRole: u.role, body: body,
         sentAt: new Date().toISOString().slice(0, 19)
       };

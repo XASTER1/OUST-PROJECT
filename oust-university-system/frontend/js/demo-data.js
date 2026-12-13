@@ -457,6 +457,15 @@
       else db.staff.push(user);
     });
 
+    // الرسائل اللي اتكتبت في الديمو بترجع بعد إعادة التحميل — قبل كده كانت بتضيع
+    // فتظهر كأن الإرسال مش شغال.
+    (delta.messages || []).forEach(function (message) {
+      var exists = db.messages.some(function (m) {
+        return m.roomId === message.roomId && m.body === message.body && m.sentAt === message.sentAt;
+      });
+      if (!exists) { message.local = true; db.messages.push(message); }
+    });
+
     Object.keys(delta.passwords).forEach(function (id) {
       db.users.forEach(function (u) { if (String(u.id) === String(id)) u.password = delta.passwords[id]; });
     });
