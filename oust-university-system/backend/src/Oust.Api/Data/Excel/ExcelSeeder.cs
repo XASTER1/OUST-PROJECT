@@ -450,7 +450,9 @@ public static class ExcelSeeder
         db.Faculties.Load(Array.Empty<Faculty>());
         db.Courses.Load(Array.Empty<Course>());
         db.GradeComponents.Load(Array.Empty<GradeComponent>());
+        db.Lectures.Load(Array.Empty<Lecture>());
         db.Sections.Load(Array.Empty<Section>());
+        db.Attendance.Load(Array.Empty<Attendance>());
         db.Enrollments.Load(Array.Empty<Enrollment>());
         db.GradeEntries.Load(Array.Empty<GradeEntry>());
         db.ChatRooms.Load(Array.Empty<ChatRoom>());
