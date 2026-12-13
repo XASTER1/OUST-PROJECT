@@ -17,7 +17,18 @@ jobs:
   smoke:
     runs-on: ubuntu-latest
     steps:
-      - name: Page responds with real HTML
+      - name: Site root redirects to the app page
+        run: |
+          set -euo pipefail
+          root="https://xaster1.github.io/OUST-PROJECT/"
+          code=$(curl -sS -o /tmp/root.html -w '%{http_code}' --max-time 30 "$root")
+          echo "GET $root -> $code"
+          test "$code" = "200" || { echo "::error::site root returned $code"; exit 1; }
+          grep -q 'http-equiv="refresh"' /tmp/root.html || { echo "::error::site root is not a redirect page"; exit 1; }
+          grep -q 'oust-university-system/frontend/index.html' /tmp/root.html || { echo "::error::site root does not point at the app page"; exit 1; }
+          echo "site root redirects to the app page"
+
+      - name: App page responds with real HTML
         run: |
           set -euo pipefail
           page="https://xaster1.github.io/OUST-PROJECT/oust-university-system/frontend/index.html"
