@@ -94,7 +94,7 @@ public static class Mappers
             .Select(c => ToComponentDto(c, scores.TryGetValue(c.Id, out var score) ? score : null))
             .ToList();
 
-        var result = GradeCalculator.Compute(course.Components, scores);
+        var result = GradeCalculator.Compute(course.Components, scores, course.Faculty?.Code);
 
         return new StudentCourseDto
         {

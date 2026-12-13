@@ -46,8 +46,20 @@ public class AttendanceController : ControllerBase
             var sectionAbsences = _db.Attendance.Count(a => a.StudentId == studentId && a.SectionId == enrollment.SectionId
                                                               && a.Kind == "Section" && a.Status == AttendanceStatus.Absent);
 
+            var lectureExcused = _db.Attendance.Count(a => a.StudentId == studentId && a.SectionId == enrollment.SectionId
+                                                              && a.Kind == "Lecture" && a.Status == AttendanceStatus.Excused);
+            var sectionExcused = _db.Attendance.Count(a => a.StudentId == studentId && a.SectionId == enrollment.SectionId
+                                                              && a.Kind == "Section" && a.Status == AttendanceStatus.Excused);
+
             var lecturePercent = Percent(lectureAbsences, LectureSessionsPerCourse);
             var sectionPercent = Percent(sectionAbsences, SectionSessionsPerCourse);
+
+            // دليل الإرشاد ص.16: الغياب بعذر لا يُحسب غيابًا، لكن لو تجاوزت نسبة الغياب الكلية 25%
+            // بسبب عذر مقبول، الطالب يُعد منسحبًا من المقرر وعليه إعادة تسجيله — لا راسبًا.
+            var unexcusedRatio = (lectureAbsences + sectionAbsences) / (double)(LectureSessionsPerCourse + SectionSessionsPerCourse);
+            var totalRatio = (lectureAbsences + sectionAbsences + lectureExcused + sectionExcused)
+                             / (double)(LectureSessionsPerCourse + SectionSessionsPerCourse);
+            var withdrawnForExcuse = totalRatio > 0.25d && unexcusedRatio <= 0.25d;
 
             return new
             {
@@ -55,6 +67,9 @@ public class AttendanceController : ControllerBase
                 code = course?.Code ?? string.Empty,
                 nameAr = course?.NameAr ?? string.Empty,
                 lectureAbsences,
+                lectureExcused,
+                sectionExcused,
+                withdrawnForExcuse,
                 lectureSessions = LectureSessionsPerCourse,
                 lecturePercent,
                 sectionAbsences,

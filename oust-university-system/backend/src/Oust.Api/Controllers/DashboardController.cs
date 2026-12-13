@@ -35,7 +35,7 @@ public class DashboardController : ControllerBase
         switch (user.Role)
         {
             case UserRole.Student:
-                await FillStudentAsync(dashboard, user);
+                await FillStudentAsync(dashboard, user, semester);
                 break;
             case UserRole.Doctor:
             case UserRole.Ta:
@@ -49,7 +49,7 @@ public class DashboardController : ControllerBase
         return Ok(dashboard);
     }
 
-    private async Task FillStudentAsync(DashboardDto dashboard, AppUser student)
+    private async Task FillStudentAsync(DashboardDto dashboard, AppUser student, string semester)
     {
         var enrollments = await _db.Enrollments
             
@@ -66,10 +66,29 @@ public class DashboardController : ControllerBase
         var creditHours = items.Sum(i => i.CreditHours);
         var average = items.Count == 0 ? 0m : items.Average(i => i.Percent);
 
+        // المعدل يُحسب من الدرجات والساعات بسلم الكلية، مش من عمود Gpa المخزّن.
+        var facultyCode = student.Faculty?.Code;
+        var gpa = GpaService.Compute(enrollments, semester, facultyCode);
+        var currentTermGraded = gpa.GradedCourses > 0 && gpa.SemesterGpa > 0m;
+
         dashboard.Stats.Add(new StatDto { Label = "المقررات المسجّلة", Value = items.Count, Foot = "الترم الحالي" });
         dashboard.Stats.Add(new StatDto { Label = "الساعات المعتمدة", Value = creditHours, Foot = "الحد الأقصى 18 ساعة" });
-        dashboard.Stats.Add(new StatDto { Label = "المتوسط الحالي", Value = $"{average:F1}%", Foot = "تقدير " + GradeCalculator.Letter(average).Letter });
-        dashboard.Stats.Add(new StatDto { Label = "المعدل التراكمي", Value = $"{student.Gpa:F2}", Foot = "من 4.00" });
+        dashboard.Stats.Add(new StatDto { Label = "المتوسط الحالي", Value = $"{average:F1}%", Foot = "تقدير " + FacultyScale.Grade(average, facultyCode).Letter });
+        dashboard.Stats.Add(new StatDto
+        {
+            Label = "المعدل الفصلي",
+            Value = currentTermGraded ? $"{gpa.SemesterGpa:F4}" : "—",
+            Foot = currentTermGraded ? $"من 4.00 — {semester}" : "يظهر بعد رصد درجات الترم"
+        });
+        // التراكمي لا يُعرض قبل إتمام فصل دراسي: مع ترم واحد المعدل الفصلي هو كل ما يوجد.
+        dashboard.Stats.Add(new StatDto
+        {
+            Label = "المعدل التراكمي",
+            Value = gpa.TermsWithGrades >= 2 ? $"{gpa.CumulativeGpa:F4}" : "—",
+            Foot = gpa.TermsWithGrades >= 2
+                ? "من 4.00 — " + FacultyScale.Overall(gpa.CumulativeGpa, facultyCode)
+                : "يظهر بعد إتمام أول فصل دراسي"
+        });
 
         dashboard.Cards.Add(new CardDto
         {
