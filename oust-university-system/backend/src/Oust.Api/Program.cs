@@ -171,7 +171,11 @@ app.MapGet("/api/health", (AiAdvisorRouter ai, ExcelDataContext db) => Results.O
         courses = db.Courses.Count(),
         sections = db.Sections.Count(),
         enrollments = db.Enrollments.Count(),
-        loginSessions = db.LoginSessions.Count()
+        loginSessions = db.LoginSessions.Count(),
+        lastSavedAt = db.LastSavedAt,
+        lastSaveError = db.LastSaveError,
+        pendingChanges = db.PendingChanges,
+        fileBytes = File.Exists(db.FilePath) ? new FileInfo(db.FilePath).Length : 0
     },
     time = DateTime.UtcNow
 }));

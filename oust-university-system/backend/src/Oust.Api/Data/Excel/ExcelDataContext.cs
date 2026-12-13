@@ -81,6 +81,15 @@ public sealed class ExcelDataContext
     /// <summary>وقت التهيئة الأولية بنوقف الحفظ التلقائي عشان مايكتبش نص بيانات.</summary>
     public bool AutoSavePaused { get; set; }
 
+    /// <summary>آخر مرة اتحفظ فيها الملف فعليًا على القرص (UTC). null يعني مفيش حفظ ناجح من بداية التشغيل.</summary>
+    public DateTime? LastSavedAt { get; private set; }
+
+    /// <summary>آخر خطأ حفظ. لو مليان، معناها إن التغييرات في الذاكرة بس ومش على القرص.</summary>
+    public string? LastSaveError { get; private set; }
+
+    /// <summary>عدد التغييرات اللي لسه محتاجة حفظ.</summary>
+    public int PendingChanges => _pendingChanges;
+
     /// <summary>لو true، التسجيل في شيت Data بيرجع شغال بعد أول حفظ (مستخدم في التهيئة الأولية).</summary>
     public bool ClearSuppressAfterFlush { get; set; }
 
@@ -454,8 +463,25 @@ public sealed class ExcelDataContext
                 // كتابة ذرّية: بنكتب ملف مؤقت وبعدين نستبدل الأصلي.
                 // لو العملية اتقطعت في النص، الملف القديم بيفضل سليم ومفيش ملف نص-نص.
                 var temp = Path.ChangeExtension(_path, ".tmp.xlsx");
-                _workbook.SaveAs(temp);
-                File.Move(temp, _path, overwrite: true);
+                try
+                {
+                    // بنكتب في الذاكرة الأول وبعدين ننزل الملف مرة واحدة: كده مفيش أي stream بيفضل مفتوح
+                    // على الملف المؤقت، والاستبدال (File.Move) بيلاقي الملف مقفول وسليم.
+                    using (var buffer = new MemoryStream())
+                    {
+                        _workbook.SaveAs(buffer);
+                        File.WriteAllBytes(temp, buffer.ToArray());
+                    }
+                    File.Move(temp, _path, overwrite: true);
+                    LastSavedAt = DateTime.UtcNow;
+                    LastSaveError = null;
+                }
+                catch (Exception ex)
+                {
+                    LastSaveError = ex.GetType().Name + ": " + ex.Message;
+                    _logger.LogError(ex, "فشل حفظ ملف البيانات في {Path}", _path);
+                    throw;
+                }
                 _logger.LogInformation("تم حفظ {Count} شيت في {Path} ({Changes} تغيير)", written, _path, _pendingChanges);
             }
 
