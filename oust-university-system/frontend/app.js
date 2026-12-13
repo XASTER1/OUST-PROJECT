@@ -976,7 +976,7 @@
           : st === 'Present' ? '<span class="badge badge-gold">حاضر</span>'
           : st === 'Excused' ? '<span class="badge">غياب بعذر</span>'
           : '<span class="muted">—</span>';
-        return '<tr><td>' + esc(r.code) + '</td><td>' + esc(label(r.fullName)) + '</td>' +
+        return '<tr><td class="att-code">' + esc(r.code) + '</td><td>' + esc(label(r.fullName)) + '</td>' +
           '<td class="num att-count">' + nf(r.lectureAbsences) + '</td><td class="num att-count">' + nf(r.sectionAbsences) + '</td>' +
           '<td class="num"><strong>' + r.percent + '%</strong></td>' +
           '<td>' + stateBadge + (r.belowMinimum ? ' <span class="badge badge-danger">تحت الحد</span>' : '') + '</td>' +
@@ -987,7 +987,7 @@
       }).join('');
 
       body.innerHTML = '<div class="table-wrap"><table class="table"><thead><tr>' +
-        '<th>الكود</th><th>الاسم</th><th class="att-count">غياب محاضرة</th><th class="att-count">غياب سكشن</th><th>النسبة</th><th>الحالة</th><th>غياب / حضور</th>' +
+        '<th class="att-code">الكود</th><th>الاسم</th><th class="att-count">غياب محاضرة</th><th class="att-count">غياب سكشن</th><th>النسبة</th><th>الحالة</th><th>غياب / حضور</th>' +
         '</tr></thead><tbody>' + rows + '</tbody></table></div>';
 
       body.querySelectorAll('[data-mark]').forEach(function (btn) {
