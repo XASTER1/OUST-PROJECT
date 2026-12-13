@@ -111,6 +111,7 @@
       { id: 'schedule', label: 'الجدول الدراسي', icon: 'calendar' },
       { id: 'grades', label: 'درجاتي', icon: 'chart' },
       { id: 'advisor', label: 'المستشار الذكي', icon: 'bot' },
+      { id: 'attendance', label: 'الحضور والغياب', icon: 'calendar' },
       { id: 'chat', label: 'شات الطلاب', icon: 'chat' },
       { id: 'profile', label: 'حسابي', icon: 'user' }
     ],
@@ -119,6 +120,7 @@
       { id: 'courses', label: 'مقرراتي', icon: 'book' },
       { id: 'grades', label: 'رصد الدرجات', icon: 'chart' },
       { id: 'advisor', label: 'المستشار الذكي', icon: 'bot' },
+      { id: 'attendance', label: 'حضور المحاضرات', icon: 'calendar' },
       { id: 'chat', label: 'رومات الكلية', icon: 'chat' },
       { id: 'profile', label: 'حسابي', icon: 'user' }
     ],
@@ -127,6 +129,7 @@
       { id: 'courses', label: 'المقررات', icon: 'book' },
       { id: 'grades', label: 'رصد درجات السكشن', icon: 'chart' },
       { id: 'advisor', label: 'المستشار الذكي', icon: 'bot' },
+      { id: 'attendance', label: 'حضور السكاشن', icon: 'calendar' },
       { id: 'chat', label: 'رومات الكلية', icon: 'chat' },
       { id: 'profile', label: 'حسابي', icon: 'user' }
     ],
@@ -149,6 +152,7 @@
     chat: ['الشات', 'رومات الكلية والفرقة'],
     users: ['إدارة الحسابات', 'إنشاء وحذف حسابات الطلاب والهيئة المعاونة'],
     faculties: ['الكليات والفرق', 'هيكل الجامعة وإدارة كلمات المرور'],
+    attendance: ['الحضور والغياب', 'نسبتك في كل مقرر مقابل الحد الأدنى 75%'],
     profile: ['حسابي', 'بياناتك وكلمة المرور']
   };
 
@@ -885,6 +889,93 @@
     });
   };
 
+
+  /* -------------------------- الحضور والغياب -------------------------- */
+  VIEWS.attendance = async function (root) {
+    var u = state.user;
+    root.innerHTML = '<div class="card"><div class="muted">جارٍ التحميل…</div></div>';
+
+    if (u.role === 'Student') {
+      var data = await Api.attendanceMine();
+      var rows = (data.courses || []).map(function (c) {
+        var cls = c.belowMinimum ? 'notice notice-danger' : '';
+        return '<tr class="' + cls + '"><td>' + esc(c.code) + ' — ' + esc(c.nameAr) + '</td>' +
+          '<td class="num">' + nf(c.lectureAbsences) + ' / ' + nf(c.lectureSessions) + '</td>' +
+          '<td class="num">' + c.lecturePercent + '%</td>' +
+          '<td class="num">' + nf(c.sectionAbsences) + ' / ' + nf(c.sectionSessions) + '</td>' +
+          '<td class="num">' + c.sectionPercent + '%</td>' +
+          '<td class="num"><strong>' + c.percent + '%</strong></td>' +
+          '<td>' + (c.belowMinimum ? '<span class="badge badge-danger">تحت الحد</span>' : '<span class="badge badge-gold">تمام</span>') + '</td></tr>';
+      }).join('');
+
+      root.innerHTML =
+        '<div class="card"><div class="card-head"><h3>نسب الحضور</h3>' +
+          '<span class="pill">الحد الأدنى ' + nf(data.minimum) + '%</span></div>' +
+          (data.belowMinimumCount ? '<div class="notice notice-danger">عندك ' + nf(data.belowMinimumCount) + ' مقرر تحت الحد الأدنى. راجع شؤون الطلاب.</div>' : '') +
+          '<div class="table-wrap"><table class="table"><thead><tr>' +
+            '<th>المقرر</th><th>غياب المحاضرة</th><th>النسبة</th><th>غياب السكشن</th><th>النسبة</th><th>الإجمالي</th><th>الحالة</th>' +
+          '</tr></thead><tbody>' + (rows || '<tr><td colspan="7">مفيش بيانات.</td></tr>') + '</tbody></table></div>' +
+          '<p class="small muted">الحضور بيتسجل من الدكتور (محاضرة) والمعيد (سكشن). الطالب بيشوف النسبة بس.</p>' +
+        '</div>';
+      return;
+    }
+
+    // الدكتور/المعيد: يختار محاضرة أو سكشن ويشوف كشف الحضور
+    var sections = await Api.schedule();
+    var mine = (sections || []);
+    if (!mine.length) {
+      root.innerHTML = '<div class="card"><div class="muted">مفيش سكاشن مسندة ليك.</div></div>';
+      return;
+    }
+
+    var options = mine.map(function (s) {
+      return '<option value="' + s.id + '">' + esc(s.courseCode) + ' — سكشن ' + nf(s.id) + ' (' + esc(s.day) + ')</option>';
+    }).join('');
+
+    root.innerHTML =
+      '<div class="card"><div class="card-head"><h3>كشف الحضور</h3>' +
+        '<select id="att-section" class="input">' + options + '</select></div>' +
+        '<div id="att-body" class="muted">اختار سكشن.</div></div>';
+
+    var select = root.querySelector('#att-section');
+    var body = root.querySelector('#att-body');
+
+    async function loadSection() {
+      body.innerHTML = '<div class="muted">جارٍ التحميل…</div>';
+      var data = await Api.attendanceSection(select.value);
+      var rows = (data.rows || []).map(function (r) {
+        return '<tr><td>' + esc(r.code) + '</td><td>' + esc(label(r.fullName)) + '</td>' +
+          '<td class="num">' + nf(r.lectureAbsences) + '</td><td class="num">' + nf(r.sectionAbsences) + '</td>' +
+          '<td class="num"><strong>' + r.percent + '%</strong></td>' +
+          '<td>' + (r.belowMinimum ? '<span class="badge badge-danger">تحت الحد</span>' : '—') + '</td>' +
+          '<td><button class="btn btn-ghost" data-absent="' + r.enrollmentId + '">سجّل غياب</button></td></tr>';
+      }).join('');
+
+      body.innerHTML = '<div class="table-wrap"><table class="table"><thead><tr>' +
+        '<th>الكود</th><th>الاسم</th><th>غياب محاضرة</th><th>غياب سكشن</th><th>النسبة</th><th>الحالة</th><th></th>' +
+        '</tr></thead><tbody>' + rows + '</tbody></table></div>';
+
+      body.querySelectorAll('[data-absent]').forEach(function (btn) {
+        btn.addEventListener('click', async function () {
+          btn.disabled = true;
+          try {
+            await Api.recordAttendance({
+              enrollmentId: Number(btn.getAttribute('data-absent')),
+              kind: state.user.role === 'Doctor' ? 'Lecture' : 'Section',
+              status: 'Absent'
+            });
+            toast('تم تسجيل الغياب');
+            await loadSection();
+          } catch (e) {
+            toast(e.message || 'تعذّر تسجيل الغياب', 'danger');
+          } finally { btn.disabled = false; }
+        });
+      });
+    }
+
+    select.addEventListener('change', loadSection);
+    await loadSection();
+  };
 
   VIEWS.profile = async function (root) {
     var u = state.user;

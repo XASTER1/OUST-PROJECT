@@ -177,7 +177,7 @@ public sealed class ExcelDataContext
                 string value = string.Empty;
                 if (headerIndex.TryGetValue(column.Header, out var col))
                 {
-                    value = sheet.Cell(r, col).GetFormattedString().Trim();
+                    value = sheet.Cell(r, col).GetString().Trim();
                 }
                 buffer[i] = value;
                 if (value.Length > 0) any = true;

@@ -100,6 +100,7 @@ public class AttendanceController : ControllerBase
             var sectionPercent = Percent(sectionAbsences, SectionSessionsPerCourse);
             return new
             {
+                enrollmentId = enrollment.Id,
                 studentId = enrollment.StudentId,
                 code = student?.Username ?? string.Empty,
                 fullName = student?.FullName ?? string.Empty,

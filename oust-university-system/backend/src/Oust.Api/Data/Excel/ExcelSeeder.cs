@@ -333,44 +333,32 @@ public static class ExcelSeeder
         var sectionByCourse = db.Sections.Items.GroupBy(s => s.CourseId).ToDictionary(g => g.Key, g => g.OrderBy(s => s.Id).First());
         var lectureOfSection = db.Sections.Items.ToDictionary(s => s.Id, s => s.LectureId);
 
+        // الغياب مش متساوي: أغلب الطلاب منتظمين، ونسبة صغيرة بتعدّي حد الـ75%.
+        // بنخزّن الغياب بس (سطر لكل غيبة) عشان الملف مايكبرش بلا داعي.
         foreach (var enrollment in db.Enrollments.Items.ToList())
         {
             if (!lectureByCourse.TryGetValue(enrollment.CourseId, out var lecture)) continue;
             if (!sectionByCourse.TryGetValue(enrollment.CourseId, out var section)) continue;
 
             var seed = Hash(enrollment.Id * 104729L);
-            var lectureAbsences = seed % 4;          // 0..3 من 12 محاضرة
-            var sectionAbsences = (seed >> 3) % 5;   // 0..4 من 12 سكشن
+            var roll = seed % 100;
+            var absences = roll < 8 ? 4 : (roll < 33 ? 1 + (seed >> 5) % 2 : 0);
+            if (absences == 0) continue;
 
-            for (var i = 0; i < lectureAbsences; i++)
+            var isLecture = (seed & 1) == 0;
+            for (var i = 0; i < absences; i++)
             {
                 db.Attendance.Add(new Attendance
                 {
                     StudentId = enrollment.StudentId,
                     SectionId = section.Id,
-                    Kind = "Lecture",
-                    RefId = lecture.Id,
+                    Kind = isLecture ? "Lecture" : "Section",
+                    RefId = isLecture ? lecture.Id : section.Id,
                     SessionDate = DateTime.UtcNow.Date.AddDays(-7 * (i + 1)),
                     Status = AttendanceStatus.Absent,
-                    RecordedById = lecture.DoctorId,
-                    RecordedByRole = "Doctor",
+                    RecordedById = isLecture ? lecture.DoctorId : section.TaId,
+                    RecordedByRole = isLecture ? "Doctor" : "Ta",
                     RecordedAt = DateTime.UtcNow.Date.AddDays(-7 * (i + 1))
-                });
-            }
-
-            for (var i = 0; i < sectionAbsences; i++)
-            {
-                db.Attendance.Add(new Attendance
-                {
-                    StudentId = enrollment.StudentId,
-                    SectionId = section.Id,
-                    Kind = "Section",
-                    RefId = section.Id,
-                    SessionDate = DateTime.UtcNow.Date.AddDays(-7 * (i + 1)).AddDays(1),
-                    Status = AttendanceStatus.Absent,
-                    RecordedById = section.TaId,
-                    RecordedByRole = "Ta",
-                    RecordedAt = DateTime.UtcNow.Date.AddDays(-7 * (i + 1)).AddDays(1)
                 });
             }
         }
