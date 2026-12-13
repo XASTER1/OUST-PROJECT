@@ -163,7 +163,7 @@ public class DashboardController : ControllerBase
                 return new CardItemDto
                 {
                     Label = f.NameAr,
-                    Value = count.ToString("N0"),
+                    Value = count.ToString(System.Globalization.CultureInfo.InvariantCulture),
                     Percent = studentCount == 0 ? 0 : (int)Math.Round(count * 100.0 / studentCount)
                 };
             }).ToList()
