@@ -401,7 +401,76 @@
     return db;
   }
 
-  function get() { return cache || (cache = build()); }
+  /* ------------------------------------------------------------------
+     الحفظ المحلي: وضع الديمو كان بيبني البيانات في الذاكرة كل مرة، فأي حساب
+     بيتضاف أو كلمة مرور بتتغير كانت بتضيع مع أول تحديث للصفحة.
+     هنا بنحفظ التغييرات بس (مش الـ7,200 حساب) ونعيد تطبيقها بعد البناء.
+     ------------------------------------------------------------------ */
+  var DELTA_KEY = 'oust.demo.delta.v1';
+
+  function readDelta() {
+    try {
+      var raw = JSON.parse(localStorage.getItem(DELTA_KEY) || '{}');
+      return {
+        created: Array.isArray(raw.created) ? raw.created : [],
+        deleted: Array.isArray(raw.deleted) ? raw.deleted : [],
+        passwords: raw.passwords && typeof raw.passwords === 'object' ? raw.passwords : {},
+        grades: raw.grades && typeof raw.grades === 'object' ? raw.grades : {},
+        messages: Array.isArray(raw.messages) ? raw.messages : []
+      };
+    } catch (e) {
+      return { created: [], deleted: [], passwords: {}, grades: {}, messages: [] };
+    }
+  }
+
+  function writeDelta(delta) {
+    try { localStorage.setItem(DELTA_KEY, JSON.stringify(delta)); } catch (e) { /* التخزين مقفول */ }
+  }
+
+  function applyDelta(db) {
+    var delta = readDelta();
+
+    delta.deleted.forEach(function (id) {
+      db.users = db.users.filter(function (u) { return u.id !== id; });
+      db.students = db.students.filter(function (u) { return u.id !== id; });
+      db.staff = db.staff.filter(function (u) { return u.id !== id; });
+    });
+
+    delta.created.forEach(function (user) {
+      if (db.users.some(function (u) { return u.username === user.username; })) return;
+      db.users.push(user);
+      if (user.role === 'Student') db.students.push(user);
+      else db.staff.push(user);
+    });
+
+    Object.keys(delta.passwords).forEach(function (id) {
+      db.users.forEach(function (u) { if (String(u.id) === String(id)) u.password = delta.passwords[id]; });
+    });
+
+    db.__delta = delta;
+    return db;
+  }
+
+  /// بتحفظ التغييرات اللي حصلت في وضع الديمو (حسابات جديدة، حذف، كلمات مرور، رسائل).
+  function save(db) {
+    var delta = (db && db.__delta) || readDelta();
+
+    delta.created = (db ? db.users.filter(function (u) { return u.created; }) : []);
+    delta.deleted = (db && db.deletedIds) ? db.deletedIds.slice() : delta.deleted;
+    delta.passwords = delta.passwords || {};
+    (db ? db.users : []).forEach(function (u) {
+      if (u.password && u.passwordChanged) delta.passwords[u.id] = u.password;
+    });
+    delta.messages = (db ? db.messages.filter(function (m) { return m.local; }) : delta.messages);
+
+    if (db) db.__delta = delta;
+    writeDelta(delta);
+  }
+
+  function get() {
+    if (!cache) cache = applyDelta(build());
+    return cache;
+  }
 
   global.DemoData = {
     get: get,
@@ -415,6 +484,8 @@
     STUDENTS_PER_LEVEL: STUDENTS_PER_LEVEL,
     scoreFor: scoreFor,
     setScore: setScore,
+    save: save,
+    readDelta: readDelta,
     gradePoint: gradePoint,
     hash: hash
   };
