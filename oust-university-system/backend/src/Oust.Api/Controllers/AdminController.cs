@@ -358,6 +358,27 @@ public class AdminController : ControllerBase
         });
     }
 
+    /// <summary>
+    /// تغيير كلمة مرور حساب بكلمة حقيقية: بتتخزن PBKDF2 نهائي، ومن غير أي علامة مؤقتة.
+    /// (كان أي تعديل على حساب بيرجّعه لباسورد مؤقت ويفرض تغييره.)
+    /// </summary>
+    [HttpPost("users/{id:int}/password")]
+    public async Task<IActionResult> SetUserPassword(int id, [FromBody] ResetPasswordRequest request)
+    {
+        var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == id);
+        if (user == null) return NotFound(new { message = "المستخدم غير موجود." });
+
+        var strength = PasswordPolicy.Check(request?.NewPassword);
+        if (!strength.Ok) return BadRequest(new { message = strength.Message });
+
+        user.PasswordHash = _passwords.Hash(request.NewPassword);
+        user.MustChangePassword = false;
+        _db.Users.Update(user);
+        await _db.SaveChangesAsync();
+
+        return Ok(new { ok = true, id = user.Id, permanent = true });
+    }
+
     /// <summary>كتابة فورية لملف Excel (بدل انتظار الحفظ في الخلفية) — مفيدة بعد عمليات كبيرة.</summary>
     [HttpPost("flush")]
     public IActionResult Flush() => Ok(new { written = _db.Flush(), file = Path.GetFileName(_db.FilePath) });

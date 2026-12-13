@@ -418,14 +418,18 @@
     resetLevelPassword: function (levelId, newPassword) {
       var db = Demo.db();
       var count = 0;
+      var next = String(newPassword || '');
+      if (next.length < 8) return Promise.reject(fail('كلمة المرور الجديدة لازم 8 حروف على الأقل.', 400));
       db.users.forEach(function (u) {
         if (u.role === 'Student' && u.levelId === Number(levelId)) {
-          // إعادة تعيين لكلمة مرور مؤقتة خاصة بكل طالب (مش موحّدة)
-          u.password = global.DemoData.tempPasswordFor(u.code);
-          u.mustChangePassword = true;
+          // كلمة المرور اللي الإدارة حددتها بتتخزن نهائي — مش علامة مؤقتة
+          u.password = next;
+          u.passwordChanged = true;
+          u.mustChangePassword = false;
           count++;
         }
       });
+      global.DemoData.save(db);
       return delay({ updated: count });
     },
 
