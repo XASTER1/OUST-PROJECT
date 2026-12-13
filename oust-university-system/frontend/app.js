@@ -319,11 +319,14 @@
     /* كل عرض بيتبني في حاوية منفصلة، وميتعرضش للشاشة غير لو لسه هو الأحدث
        (يمنع إن عرض قديم تأخر تحميله يمسح صفحة أحدث). */
     var holder = document.createElement('div');
+    holder.className = 'view-holder';
     var fn = VIEWS[view] || VIEWS.dashboard;
     Promise.resolve().then(function () { return fn(holder, state.params); }).then(function () {
       if (token !== state.renderId) return;
       root.innerHTML = '';
-      while (holder.firstChild) root.appendChild(holder.firstChild);
+      /* الحاوية بتتحط نفسها في الصفحة (display:contents) بدل ما ننقل أبنائها،
+         عشان العروض اللي بتحتفظ بـ root وتدوّر على عناصرها بعد الرسم تفضل شغالة. */
+      root.appendChild(holder);
       root.focus();
     }).catch(function (err) {
       if (token !== state.renderId) return;
