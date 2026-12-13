@@ -1074,10 +1074,7 @@
     var params = new URLSearchParams(location.search);
     var code = params.get('demo');
     if (!code) return null;
-    var pass = /^admin$/i.test(code) ? 'Admin@2026'
-      : /^DR-/i.test(code) ? 'Doctor@2026'
-      : /^TA-/i.test(code) ? 'Ta@2026'
-      : DemoData.tempPasswordFor(code);
+    var pass = DemoData.tempPasswordFor(code);
     return { code: code, pass: pass, view: params.get('view') };
   }
 

@@ -388,9 +388,7 @@
         email: code.toLowerCase() + '@oust.edu.eg',
         role: role, facultyId: fac.id, levelId: role === 'Student' ? lvl.id : null,
         levelNumber: role === 'Student' ? lvl.number : null,
-        password: role === 'Student'
-          ? global.DemoData.tempPasswordFor(code)
-          : (role === 'Doctor' ? 'Doctor@2026' : 'Ta@2026'),
+        password: global.DemoData.tempPasswordFor(code),
         mustChangePassword: role === 'Student', active: true, gpa: 0, created: true
       };
 
@@ -435,28 +433,92 @@
     },
 
     attendanceMine: function () {
-      // وضع الديمو: مفيش غياب مسجّل، فالنسبة 100% لكل مقرر
-      var mine = demoStudentSummary(currentUser.id);
+      var db = global.DemoData.get(), u = currentUser;
+      var mine = demoStudentSummary(u.id);
+      var rows = mine.items.map(function (c) {
+        var lec = 0, ses = 0;
+        db.attendance.forEach(function (a) {
+          if (a.studentId !== u.id || a.sectionId !== c.sectionId) return;
+          if (a.kind === 'Lecture') lec++; else ses++;
+        });
+        var lp = attendancePercent(lec, SESSIONS_PER_TERM);
+        var sp = attendancePercent(ses, SESSIONS_PER_TERM);
+        var overall = Math.round(((lp + sp) / 2) * 10) / 10;
+        return {
+          courseId: c.courseId, code: c.code, nameAr: c.nameAr,
+          lectureAbsences: lec, lectureSessions: SESSIONS_PER_TERM, lecturePercent: lp,
+          sectionAbsences: ses, sectionSessions: SESSIONS_PER_TERM, sectionPercent: sp,
+          percent: overall, minimum: ATTENDANCE_MINIMUM, belowMinimum: overall < ATTENDANCE_MINIMUM
+        };
+      });
       return delay({
-        minimum: 75,
-        belowMinimumCount: 0,
-        courses: mine.items.map(function (c) {
-          return {
-            courseId: c.courseId, code: c.code, nameAr: c.nameAr,
-            lectureAbsences: 0, lectureSessions: 12, lecturePercent: 100,
-            sectionAbsences: 0, sectionSessions: 12, sectionPercent: 100,
-            percent: 100, minimum: 75, belowMinimum: false
-          };
-        })
+        minimum: ATTENDANCE_MINIMUM,
+        belowMinimumCount: rows.filter(function (r) { return r.belowMinimum; }).length,
+        courses: rows
       });
     },
 
     attendanceSection: function (sectionId) {
-      return Promise.reject(fail('الحضور متاح لما الـAPI يكون شغال.', 400));
+      var db = global.DemoData.get();
+      var sec = null;
+      db.sections.forEach(function (s) { if (String(s.id) === String(sectionId)) sec = s; });
+      if (!sec) return Promise.reject(fail('السكشن غير موجود.', 404));
+      return delay({ sectionId: sec.id, section: sec, minimum: ATTENDANCE_MINIMUM, rows: demoAttendanceRows([sec]) });
+    },
+
+    attendanceLecture: function (lectureId) {
+      var db = global.DemoData.get();
+      var lecture = null;
+      (db.lectures || []).forEach(function (l) { if (String(l.id) === String(lectureId)) lecture = l; });
+      if (!lecture) return Promise.reject(fail('المحاضرة غير موجودة.', 404));
+      var secs = db.sections.filter(function (s) { return String(s.lectureId) === String(lecture.id); });
+      return delay({ lectureId: lecture.id, lecture: lecture, minimum: ATTENDANCE_MINIMUM, rows: demoAttendanceRows(secs) });
+    },
+
+    lecturesMine: function () {
+      var db = global.DemoData.get(), u = currentUser;
+      var list = db.lectures || [];
+      if (u.role === 'Admin') return delay(list);
+      if (u.role === 'Doctor') {
+        return delay(list.filter(function (l) { return l.doctorId === u.id; }));
+      }
+      if (u.role === 'Ta') {
+        var ids = db.sections.filter(function (s) { return s.taId === u.id; })
+          .map(function (s) { return s.lectureId; });
+        return delay(list.filter(function (l) { return ids.indexOf(l.id) >= 0; }));
+      }
+      var mine = demoStudentSummary(u.id).sections.map(function (s) { return s.lectureId; });
+      return delay(list.filter(function (l) { return mine.indexOf(l.id) >= 0; }));
     },
 
     recordAttendance: function (payload) {
-      return Promise.reject(fail('الحضور متاح لما الـAPI يكون شغال.', 400));
+      var db = global.DemoData.get();
+      var enrollment = null;
+      db.enrollments.forEach(function (e) { if (e.id === Number(payload.enrollmentId)) enrollment = e; });
+      if (!enrollment) return Promise.reject(fail('التسجيل غير موجود.', 404));
+
+      var sec = null;
+      db.sections.forEach(function (s) { if (s.id === enrollment.sectionId) sec = s; });
+      var kind = String(payload.kind || '').toLowerCase() === 'lecture' ? 'Lecture' : 'Section';
+      var date = payload.sessionDate ? String(payload.sessionDate).slice(0, 10) : new Date().toISOString().slice(0, 10);
+
+      var existing = null;
+      db.attendance.forEach(function (a) {
+        if (a.studentId === enrollment.studentId && a.sectionId === enrollment.sectionId &&
+            a.kind === kind && a.sessionDate === date) existing = a;
+      });
+      if (existing) {
+        existing.status = payload.status || 'Absent';
+      } else {
+        db.attendance.push({
+          id: db.attendance.length + 1, studentId: enrollment.studentId,
+          sectionId: enrollment.sectionId, kind: kind,
+          refId: kind === 'Lecture' ? (sec ? sec.lectureId : null) : enrollment.sectionId,
+          sessionDate: date, status: payload.status || 'Absent'
+        });
+      }
+      global.DemoData.save(db);
+      return delay({ ok: true });
     },
 
     overview: function () {
@@ -520,6 +582,45 @@
     };
   }
 
+  var ATTENDANCE_MINIMUM = 75;
+  var SESSIONS_PER_TERM = 12;
+
+  function attendancePercent(absences, sessions) {
+    if (!sessions) return 100;
+    var value = ((sessions - absences) / sessions) * 100;
+    return Math.round(Math.max(0, value) * 10) / 10;
+  }
+
+  /* كشف حضور سكشن أو محاضرة في وضع الديمو — نفس شكل رد الباك إند */
+  function demoAttendanceRows(sections) {
+    var db = global.DemoData.get();
+    var rows = [];
+    sections.forEach(function (sec) {
+      db.enrollments.forEach(function (e) {
+        if (e.sectionId !== sec.id) return;
+        var stu = null;
+        db.students.forEach(function (x) { if (x.id === e.studentId) stu = x; });
+        var lec = 0, ses = 0;
+        db.attendance.forEach(function (a) {
+          if (a.studentId !== e.studentId || a.sectionId !== sec.id) return;
+          if (a.kind === 'Lecture') lec++; else ses++;
+        });
+        var lp = attendancePercent(lec, SESSIONS_PER_TERM);
+        var sp = attendancePercent(ses, SESSIONS_PER_TERM);
+        var overall = Math.round(((lp + sp) / 2) * 10) / 10;
+        rows.push({
+          enrollmentId: e.id, sectionId: sec.id, studentId: e.studentId,
+          code: e.studentCode, fullName: stu ? stu.fullName : '—',
+          lectureAbsences: lec, sectionAbsences: ses,
+          lecturePercent: lp, sectionPercent: sp,
+          percent: overall, belowMinimum: overall < ATTENDANCE_MINIMUM
+        });
+      });
+    });
+    rows.sort(function (a, b) { return a.code < b.code ? -1 : (a.code > b.code ? 1 : 0); });
+    return rows;
+  }
+
   function demoStudentSummary(studentId) {
     var db = global.DemoData.get();
     var items = [], sections = [], creditHours = 0, totalPercent = 0;
@@ -539,12 +640,12 @@
       creditHours += course.creditHours;
       totalPercent += sum.percent;
       sections.push({
-        id: sec.id, courseId: course.id, courseCode: course.code, courseName: course.nameAr,
+        id: sec.id, lectureId: sec.lectureId, courseId: course.id, courseCode: course.code, courseName: course.nameAr,
         day: sec.day, startTime: sec.startTime, endTime: sec.endTime, room: sec.room,
         doctorName: sec.doctorName, taName: sec.taName, creditHours: course.creditHours
       });
       items.push({
-        enrollmentId: e.id, courseId: course.id, code: course.code, nameAr: course.nameAr,
+        enrollmentId: e.id, sectionId: sec.id, lectureId: sec.lectureId, courseId: course.id, code: course.code, nameAr: course.nameAr,
         creditHours: course.creditHours, components: comps,
         total: sum.total, percent: sum.percent, letter: sum.letter, points: sum.points,
         doctorName: sec.doctorName, sectionName: sec.name, day: sec.day,

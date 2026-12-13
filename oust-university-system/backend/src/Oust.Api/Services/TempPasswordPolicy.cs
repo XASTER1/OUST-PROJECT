@@ -1,21 +1,18 @@
 namespace Oust.Api.Services;
 
 /// <summary>
-/// سياسة كلمة المرور المؤقتة: كل حساب طالب بيتولّد بكلمة مرور مؤقتة خاصة بيه
-/// (مش كلمة موحّدة للفرقة): "Oust@" + آخر 4 حروف من كوده، مثال CS-1-0042 → Oust@0042.
-/// الـSeed بيحفظ علامة TEMP$&lt;username&gt; بدل هاش، والـAPI بيرقّيها لـPBKDF2 عند أول دخول ناجح.
-/// كده مفيش كلمة موحّدة، ومفيش هاش ضعيف مخزّن، ومفيش تكلفة 7200 هاش وقت التهيئة.
+/// سياسة كلمة المرور: كلمة واحدة لكل حسابات الديمو (طالب/معيد/دكتور/أدمن) —
+/// <see cref="SharedPassword"/> = Oust@2026. الـSeed بيحفظ هاش PBKDF2 حقيقي لها،
+/// والعمود المقروء InitialPassword للعرض في ملف الديمو فقط وبيتفرّغ قبل أي استخدام حقيقي.
 /// </summary>
 public static class TempPasswordPolicy
 {
     public const string Marker = "TEMP$";
 
-    public static string For(string username)
-    {
-        var code = username ?? string.Empty;
-        var tail = code.Length <= 4 ? code : code.Substring(code.Length - 4);
-        return "Oust@" + tail;
-    }
+    /// <summary>كلمة المرور الموحّدة لكل حسابات الديمو.</summary>
+    public const string SharedPassword = "Oust@2026";
+
+    public static string For(string username) => SharedPassword;
 
     public static bool IsTemporary(string storedHash) =>
         !string.IsNullOrEmpty(storedHash) && storedHash.StartsWith(Marker, StringComparison.Ordinal);
@@ -26,11 +23,5 @@ public static class TempPasswordPolicy
     /// كلمة المرور اللي بيبدأ بيها الحساب — للعرض في عمود InitialPassword في ملف الديمو فقط.
     /// الحساب الحقيقي بيعتمد على PasswordHash، والعمود ده بيتفرّغ قبل أي استخدام حقيقي.
     /// </summary>
-    public static string DemoPasswordFor(string role, string username) => role switch
-    {
-        "Admin" => "Admin@2026",
-        "Doctor" => "Doctor@2026",
-        "Ta" => "Ta@2026",
-        _ => For(username)
-    };
+    public static string DemoPasswordFor(string role, string username) => SharedPassword;
 }

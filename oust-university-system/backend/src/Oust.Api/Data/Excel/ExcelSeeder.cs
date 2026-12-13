@@ -41,12 +41,16 @@ public static class ExcelSeeder
         db.SuppressLog = true;
         db.AutoSavePaused = true;
 
+        // كلمة مرور واحدة لكل الحسابات: بنحسب الهاش مرة واحدة ونستخدمه للكل
+        // (نفس كلمة المرور فعلاً، فمفيش داعي لـ7,260 حساب PBKDF2 وقت التهيئة).
+        var sharedHash = passwords.Hash(TempPasswordPolicy.SharedPassword);
+
         db.Users.Add(new AppUser
         {
             Username = SeedCatalog.AdminUsername,
             FullName = SeedCatalog.AdminFullName,
             Email = "admin@oust.edu.eg",
-            PasswordHash = passwords.Hash(SeedCatalog.AdminPassword),
+            PasswordHash = sharedHash,
             Role = UserRole.Admin,
             MustChangePassword = false,
             IsActive = true
@@ -99,7 +103,7 @@ public static class ExcelSeeder
                 Username = staffSeed.Username,
                 FullName = staffSeed.FullName,
                 Email = staffSeed.Username.ToLowerInvariant() + "@oust.edu.eg",
-                PasswordHash = passwords.Hash(staffSeed.Password),
+                PasswordHash = sharedHash,
                 Role = staffSeed.Role == "Doctor" ? UserRole.Doctor : UserRole.Ta,
                 FacultyId = facultyByCode[staffSeed.FacultyCode].Id,
                 MustChangePassword = false,
@@ -244,11 +248,11 @@ public static class ExcelSeeder
                     Username = code,
                     FullName = $"{first[seed % first.Length]} {family[(seed >> 5) % family.Length]} {family[(seed >> 11) % family.Length]}",
                     Email = $"{facultyCode.ToLowerInvariant()}{level.Number}{i:0000}@student.oust.edu.eg",
-                    PasswordHash = TempPasswordPolicy.MarkerFor(code),
+                    PasswordHash = sharedHash,
                     Role = UserRole.Student,
                     FacultyId = level.FacultyId,
                     LevelId = level.Id,
-                    MustChangePassword = true,
+                    MustChangePassword = false,
                     IsActive = true,
                     Gpa = Math.Round(1.90 + (seed % 220) / 100.0, 2)
                 });
