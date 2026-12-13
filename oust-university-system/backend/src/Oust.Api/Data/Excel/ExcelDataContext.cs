@@ -108,12 +108,35 @@ public sealed class ExcelDataContext
         return fromContentRoot;
     }
 
+    /// <summary>
+    /// بنشيل تعريفات جداول Excel (ListObjects) من الملف بعد تحميله.
+    /// الجداول دي زينة (فلتر وألوان) مش جزء من البيانات، لكن ClosedXML بيرمي
+    /// ArgumentOutOfRangeException (Parameter 'id') وقت الحفظ لو نطاق أي جدول
+    /// مابقاش مطابق للصفوف اللي التطبيق بيكتبها. الحفظ أهم من الفلتر.
+    /// </summary>
+    private void DropTables(XLWorkbook workbook)
+    {
+        var dropped = 0;
+        foreach (var sheet in workbook.Worksheets)
+        {
+            var names = sheet.Tables.Select(t => t.Name).ToList();
+            foreach (var name in names)
+            {
+                try { sheet.Tables.Remove(name); dropped++; }
+                catch (Exception ex) { _logger.LogWarning(ex, "مش قادر أشيل الجدول {Table} من الشيت {Sheet}", name, sheet.Name); }
+            }
+        }
+        if (dropped > 0) _logger.LogInformation("اتشال {Count} جدول Excel من الملف — البيانات نفسها زي ما هي", dropped);
+    }
+
     private XLWorkbook OpenOrCreate(string path)
     {
         if (File.Exists(path))
         {
             _logger.LogInformation("تحميل قاعدة البيانات من {Path}", path);
-            return new XLWorkbook(path);
+            var loaded = new XLWorkbook(path);
+            DropTables(loaded);
+            return loaded;
         }
 
         var directory = Path.GetDirectoryName(path);
