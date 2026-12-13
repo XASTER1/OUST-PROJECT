@@ -1,0 +1,5 @@
+
+# Excel data layer
+*.tmp.xlsx
+oust-university-system/backend/src/Oust.Api/bin/
+oust-university-system/backend/src/Oust.Api/obj/
