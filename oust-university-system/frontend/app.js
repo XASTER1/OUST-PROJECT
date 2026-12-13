@@ -169,6 +169,26 @@
   function setModeBadge(mode) {
     var badge = document.getElementById('mode-badge');
     var pill = document.getElementById('mode-pill');
+    var old = document.getElementById('api-retry');
+    if (old) old.remove();
+    if (mode === 'api' && Api.offline) {
+      badge.className = 'badge badge-amber';
+      badge.textContent = 'جارٍ الاتصال بالخادم…';
+      var retry = document.createElement('button');
+      retry.type = 'button';
+      retry.id = 'api-retry';
+      retry.className = 'link-btn';
+      retry.style.marginInlineStart = '.5rem';
+      retry.textContent = 'إعادة المحاولة';
+      retry.addEventListener('click', function () {
+        retry.disabled = true;
+        retry.textContent = 'بنجرب…';
+        Api.init().then(setModeBadge);
+      });
+      badge.parentElement.appendChild(retry);
+      if (pill) { pill.className = 'pill demo'; pill.textContent = 'اتصال'; }
+      return;
+    }
     if (mode === 'api') {
       badge.className = 'badge badge-green';
       badge.textContent = 'متصل بالخادم';

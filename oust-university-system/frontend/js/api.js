@@ -696,23 +696,36 @@
       try { localStorage.setItem(CONFIG_KEY, JSON.stringify(config)); } catch (e) { /* ignore */ }
     },
 
-    /* فحص الخادم وتحديد الوضع */
+    /* فحص الخادم وتحديد الوضع.
+       الخادم المجاني بينام بعد شوية سكون، وأول طلب بعد النوم بياخد 20-30 ثانية،
+       فالفحص بيستنى 25 ثانية لو العنوان سيرفر حقيقي (ومش localhost).
+       ولو السيرفر مردش، بنفضل على وضع الـAPI ونعلّم offline — بنعرض للمستخدم
+       "جارٍ الاتصال" وزرار إعادة محاولة، بدل ما نقع في الديمو من غير ما يبان. */
+    offline: false,
+
     init: function () {
       var self = this;
-      if (config.mode === 'demo') { self._mode = 'demo'; return Promise.resolve('demo'); }
+      if (config.mode === 'demo') { self._mode = 'demo'; self.offline = false; return Promise.resolve('demo'); }
+      var remote = !/^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(config.base || '');
       var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-      var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 2500);
+      var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, remote ? 25000 : 4000);
       return fetch(config.base.replace(/\/$/, '') + '/api/health', {
         method: 'GET', signal: ctrl ? ctrl.signal : undefined, cache: 'no-store'
       }).then(function (res) {
         clearTimeout(timer);
         if (!res.ok) throw new Error('bad status');
         self._mode = 'api';
+        self.offline = false;
         return 'api';
       }).catch(function () {
         clearTimeout(timer);
-        if (config.mode === 'api') { self._mode = 'api'; return 'api'; }
+        if (config.mode === 'api' || remote) {
+          self._mode = 'api';
+          self.offline = true;
+          return 'api';
+        }
         self._mode = 'demo';
+        self.offline = false;
         return 'demo';
       });
     },
@@ -721,6 +734,12 @@
       var self = this;
       if (self.mode === 'api') {
         return request('/api/auth/login', { method: 'POST', body: { username: username, password: password } })
+          .catch(function (err) {
+            if (err && (err.status === undefined || err.status === 0)) {
+              throw fail('الخادم مش راد دلوقتي. لو الخادم كان نايم، أول طلب بياخد لحد 30 ثانية — استنى وجرّب تاني.', 0);
+            }
+            throw err;
+          })
           .then(function (res) {
             token = res.token;
             currentUser = res.user;
