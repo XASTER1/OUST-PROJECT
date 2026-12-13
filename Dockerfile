@@ -1,15 +1,15 @@
 # صورة تشغيل الـAPI على أي هوست: .NET 8 + ملف البيانات على فوليوم ثابت.
 FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
 WORKDIR /src
-COPY backend/src/Oust.Api/Oust.Api.csproj backend/src/Oust.Api/
-RUN dotnet restore backend/src/Oust.Api/Oust.Api.csproj
-COPY backend/src/Oust.Api/ backend/src/Oust.Api/
-RUN dotnet publish backend/src/Oust.Api/Oust.Api.csproj -c Release -o /out --no-restore
+COPY oust-university-system/backend/src/Oust.Api/Oust.Api.csproj oust-university-system/backend/src/Oust.Api/
+RUN dotnet restore oust-university-system/backend/src/Oust.Api/Oust.Api.csproj
+COPY oust-university-system/backend/src/Oust.Api/ oust-university-system/backend/src/Oust.Api/
+RUN dotnet publish oust-university-system/backend/src/Oust.Api/Oust.Api.csproj -c Release -o /out --no-restore
 
 FROM mcr.microsoft.com/dotnet/aspnet:8.0
 WORKDIR /app
 COPY --from=build /out .
-COPY deploy/entrypoint.sh /app/entrypoint.sh
+COPY oust-university-system/deploy/entrypoint.sh /app/entrypoint.sh
 RUN chmod +x /app/entrypoint.sh && mkdir -p /data
 ENV ASPNETCORE_URLS=http://0.0.0.0:8080 \
     ASPNETCORE_ENVIRONMENT=Production \

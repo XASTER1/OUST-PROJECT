@@ -57,7 +57,7 @@ docker run --rm -p 8080:8080 -v oust-data:/data \
 1. يفتح https://railway.app ويعمل حساب بـ GitHub (نفس حساب XASTER1).
 2. **New Project → Deploy from GitHub repo** ويختار `XASTER1/OUST-PROJECT`
    (لو الريبو مش ظاهر: Configure GitHub App ويسمح بالوصول للريبو).
-3. في إعدادات الخدمة: **Settings → Build → Dockerfile Path** = `Dockerfile` (في جذر الريبو).
+3. Railway بيلاقي `Dockerfile` في جذر الريبو لوحده؛ لو سأل عن المسار خليه `Dockerfile` (متحطش Root Directory).
 4. **Variables**: يضيف `Jwt__Key` و`Excel__EncryptionKey` (قيم عشوائية 32+ حرف)
    و`Cors__Origins__0` = `https://xaster1.github.io`.
 5. **Volumes → Add Volume**: Mount Path = `/data`، الحجم 0.5 جيجا (حد الخطة المجانية).
