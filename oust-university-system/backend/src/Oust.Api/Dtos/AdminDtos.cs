@@ -62,6 +62,16 @@ public class CreateUserRequest
     public string Code { get; set; }
 }
 
+public class RenameUserRequest
+{
+    public string FullName { get; set; } = string.Empty;
+}
+
+public class AssignStaffRequest
+{
+    public int StaffId { get; set; }
+}
+
 public class ResetPasswordRequest
 {
     public string NewPassword { get; set; } = string.Empty;

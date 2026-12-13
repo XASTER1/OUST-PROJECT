@@ -189,6 +189,54 @@ public class AdminController : ControllerBase
         return candidate;
     }
 
+    /// <summary>تغيير اسم مستخدم موجود (دكتور/معيد/طالب) — الـid بيفضل زي ما هو فكل الإسنادات تفضل صحيحة.</summary>
+    [HttpPost("users/{id:int}/name")]
+    public async Task<IActionResult> RenameUser(int id, [FromBody] RenameUserRequest request)
+    {
+        var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == id);
+        if (user == null) return NotFound(new { message = "المستخدم غير موجود." });
+        if (user.Role == UserRole.Admin) return BadRequest(new { message = "لا يمكن تعديل حساب الإدارة." });
+
+        var problem = DataValidation.NameProblem(request?.FullName);
+        if (problem != null) return BadRequest(new { message = problem });
+
+        user.FullName = request!.FullName.Trim();
+        await _db.SaveChangesAsync();
+        return Ok(new { id = user.Id, code = user.Username, fullName = user.FullName });
+    }
+
+    /// <summary>إسناد محاضرة لدكتور في نفس الكلية.</summary>
+    [HttpPost("lectures/{id:int}/doctor")]
+    public async Task<IActionResult> AssignLectureDoctor(int id, [FromBody] AssignStaffRequest request)
+    {
+        var lecture = await _db.Lectures.FirstOrDefaultAsync(l => l.Id == id);
+        if (lecture == null) return NotFound(new { message = "المحاضرة غير موجودة." });
+        var doctor = await _db.Users.FirstOrDefaultAsync(u => u.Id == request.StaffId && u.Role == UserRole.Doctor);
+        if (doctor == null) return BadRequest(new { message = "الدكتور غير موجود." });
+
+        var course = await _db.Courses.FirstOrDefaultAsync(c => c.Id == lecture.CourseId);
+        if (course != null && doctor.FacultyId != course.FacultyId)
+            return BadRequest(new { message = "الدكتور من كلية مختلفة عن المقرر." });
+
+        lecture.DoctorId = doctor.Id;
+        await _db.SaveChangesAsync();
+        return Ok(new { lectureId = lecture.Id, doctorId = doctor.Id, doctorName = doctor.FullName });
+    }
+
+    /// <summary>إسناد سكشن لمعيد في نفس الكلية.</summary>
+    [HttpPost("sections/{id:int}/ta")]
+    public async Task<IActionResult> AssignSectionTa(int id, [FromBody] AssignStaffRequest request)
+    {
+        var section = await _db.Sections.FirstOrDefaultAsync(s => s.Id == id);
+        if (section == null) return NotFound(new { message = "السكشن غير موجود." });
+        var ta = await _db.Users.FirstOrDefaultAsync(u => u.Id == request.StaffId && u.Role == UserRole.Ta);
+        if (ta == null) return BadRequest(new { message = "المعيد غير موجود." });
+
+        section.TaId = ta.Id;
+        await _db.SaveChangesAsync();
+        return Ok(new { sectionId = section.Id, taId = ta.Id, taName = ta.FullName });
+    }
+
     [HttpDelete("users/{id:int}")]
     public async Task<IActionResult> DeleteUser(int id)
     {
