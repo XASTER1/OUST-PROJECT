@@ -222,6 +222,9 @@
   }
 
   function enterApp(user) {
+    // أي حساب جديد يبدأ من صفحة بيضاء: ممنوع يورث محادثة المستشار أو روم الشات
+    // من حساب تاني اتفتح على نفس المتصفح.
+    if (!state.user || state.user.id !== user.id) resetSessionState();
     state.user = user;
     document.getElementById('login-view').classList.add('hidden');
     document.getElementById('app-view').classList.remove('hidden');
@@ -280,10 +283,20 @@
     });
   }
 
+  function resetSessionState() {
+    clearPoll();
+    state.advisor = [];
+    state.chat = null;
+    state.rooms = [];
+    state.params = {};
+    state.view = null;
+  }
+
   function logout() {
     clearPoll();
     Api.logout().then(function () {
       state.user = null;
+      resetSessionState();
       document.getElementById('app-view').classList.add('hidden');
       document.getElementById('login-view').classList.remove('hidden');
       document.getElementById('login-form').reset();
