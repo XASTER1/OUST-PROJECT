@@ -117,12 +117,35 @@ public sealed class ExcelDataContext
         return fromContentRoot;
     }
 
+    /// <summary>
+    /// بنشيل تعريفات جداول Excel (ListObjects) من الملف بعد تحميله.
+    /// الجداول دي زينة (فلتر وألوان) مش جزء من البيانات، لكن ClosedXML بيرمي
+    /// ArgumentOutOfRangeException (Parameter 'id') وقت الحفظ لو نطاق أي جدول
+    /// مابقاش مطابق للصفوف اللي التطبيق بيكتبها. الحفظ أهم من الفلتر.
+    /// </summary>
+    private void DropTables(XLWorkbook workbook)
+    {
+        var dropped = 0;
+        foreach (var sheet in workbook.Worksheets)
+        {
+            var names = sheet.Tables.Select(t => t.Name).ToList();
+            foreach (var name in names)
+            {
+                try { sheet.Tables.Remove(name); dropped++; }
+                catch (Exception ex) { _logger.LogWarning(ex, "مش قادر أشيل الجدول {Table} من الشيت {Sheet}", name, sheet.Name); }
+            }
+        }
+        if (dropped > 0) _logger.LogInformation("اتشال {Count} جدول Excel من الملف — البيانات نفسها زي ما هي", dropped);
+    }
+
     private XLWorkbook OpenOrCreate(string path)
     {
         if (File.Exists(path))
         {
             _logger.LogInformation("تحميل قاعدة البيانات من {Path}", path);
-            return new XLWorkbook(path);
+            var loaded = new XLWorkbook(path);
+            DropTables(loaded);
+            return loaded;
         }
 
         var directory = Path.GetDirectoryName(path);
@@ -562,15 +585,10 @@ public sealed class ExcelDataContext
             }
         }
 
-        var lastRow = Math.Max(1, rows.Count + 1);
-        var lastColumn = Math.Max(1, spec.Columns.Count);
-        var range = sheet.Range(1, 1, lastRow, lastColumn);
-
-        if (rows.Count > 0)
-        {
-            range.CreateTable(tableName);
-        }
-
+        // مفيش CreateTable هنا عن قصد: إعادة إنشاء جدول Excel مع كل حفظ هي اللي كانت
+        // بتخلّي ClosedXML يرمي ArgumentOutOfRangeException (Parameter 'id') في
+        // TablePartWriter.GenerateTableParts. الجدول زينة (فلتر وتلوين) والصفوف
+        // والقيم كلها بتتكتب زي ما هي.
         sheet.SheetView.FreezeRows(1);
         return 1;
     }
