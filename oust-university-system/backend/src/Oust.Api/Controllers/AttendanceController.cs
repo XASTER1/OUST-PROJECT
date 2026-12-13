@@ -1,0 +1,212 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Oust.Api.Data.Excel;
+using Oust.Api.Models;
+using Oust.Api.Services;
+
+namespace Oust.Api.Controllers;
+
+/// <summary>
+/// الحضور والغياب:
+/// - الدكتور بيسجّل حضور المحاضرة، والمعيد بيسجّل حضور السكشن.
+/// - الطالب بيشوف نسبته بس (ضد حد 75%) ومش قادر يسجّل أو يعدّل أي حاجة.
+/// الجدول بيخزّن الغياب فقط (سطر لكل غيبة) والنسبة بتتحسب من عدد المحاضرات/السكاشن الكلي.
+/// </summary>
+[ApiController]
+[Route("api/attendance")]
+[Authorize]
+public class AttendanceController : ControllerBase
+{
+    /// <summary>عدد محاضرات المقرر في الترم — المقام اللي بتتحسب بيه النسبة.</summary>
+    public const int LectureSessionsPerCourse = 12;
+
+    /// <summary>عدد سكاشن المقرر في الترم.</summary>
+    public const int SectionSessionsPerCourse = 12;
+
+    /// <summary>الحد الأدنى للحضور في الجامعة.</summary>
+    public const double MinimumPercent = 75d;
+
+    private readonly ExcelDataContext _db;
+
+    public AttendanceController(ExcelDataContext db) => _db = db;
+
+    /// <summary>نسبة الطالب في كل مقرر (محاضرة + سكشن) مقارنة بالحد الأدنى.</summary>
+    [HttpGet("mine")]
+    [Authorize(Roles = "Student")]
+    public IActionResult Mine()
+    {
+        var studentId = User.GetUserId();
+        var enrollments = _db.Enrollments.Where(e => e.StudentId == studentId).ToList();
+
+        var rows = enrollments.Select(enrollment =>
+        {
+            var course = _db.Courses.FirstOrDefault(c => c.Id == enrollment.CourseId);
+            var lectureAbsences = _db.Attendance.Count(a => a.StudentId == studentId && a.SectionId == enrollment.SectionId
+                                                              && a.Kind == "Lecture" && a.Status != AttendanceStatus.Excused);
+            var sectionAbsences = _db.Attendance.Count(a => a.StudentId == studentId && a.SectionId == enrollment.SectionId
+                                                              && a.Kind == "Section" && a.Status != AttendanceStatus.Excused);
+
+            var lecturePercent = Percent(lectureAbsences, LectureSessionsPerCourse);
+            var sectionPercent = Percent(sectionAbsences, SectionSessionsPerCourse);
+
+            return new
+            {
+                courseId = enrollment.CourseId,
+                code = course?.Code ?? string.Empty,
+                nameAr = course?.NameAr ?? string.Empty,
+                lectureAbsences,
+                lectureSessions = LectureSessionsPerCourse,
+                lecturePercent,
+                sectionAbsences,
+                sectionSessions = SectionSessionsPerCourse,
+                sectionPercent,
+                percent = Math.Round((lecturePercent + sectionPercent) / 2, 1),
+                minimum = MinimumPercent,
+                belowMinimum = (lecturePercent + sectionPercent) / 2 < MinimumPercent
+            };
+        }).ToList();
+
+        return Ok(new
+        {
+            minimum = MinimumPercent,
+            courses = rows,
+            belowMinimumCount = rows.Count(r => r.belowMinimum)
+        });
+    }
+
+    /// <summary>كشف حضور سكشن أو محاضرة — للدكتور أو المعيد المسؤول أو الإدارة.</summary>
+    [HttpGet("section/{id:int}")]
+    [Authorize(Roles = "Doctor,Ta,Admin")]
+    public IActionResult ForSection(int id)
+    {
+        var userId = User.GetUserId();
+        var role = User.GetRole();
+
+        var section = _db.Sections.FirstOrDefault(s => s.Id == id);
+        if (section == null) return NotFound(new { message = "السكشن غير موجود." });
+
+        var isDoctorOfLecture = section.Lecture?.DoctorId == userId;
+        var isTa = section.TaId == userId;
+        if (role != UserRole.Admin && !isDoctorOfLecture && !isTa) return Forbid();
+
+        var rows = _db.Enrollments.Where(e => e.SectionId == id).Select(enrollment =>
+        {
+            var student = _db.Users.FirstOrDefault(u => u.Id == enrollment.StudentId);
+            var lectureAbsences = _db.Attendance.Count(a => a.StudentId == enrollment.StudentId && a.SectionId == id
+                                                            && a.Kind == "Lecture" && a.Status != AttendanceStatus.Excused);
+            var sectionAbsences = _db.Attendance.Count(a => a.StudentId == enrollment.StudentId && a.SectionId == id
+                                                            && a.Kind == "Section" && a.Status != AttendanceStatus.Excused);
+            var lecturePercent = Percent(lectureAbsences, LectureSessionsPerCourse);
+            var sectionPercent = Percent(sectionAbsences, SectionSessionsPerCourse);
+            return new
+            {
+                studentId = enrollment.StudentId,
+                code = student?.Username ?? string.Empty,
+                fullName = student?.FullName ?? string.Empty,
+                lectureAbsences,
+                sectionAbsences,
+                lecturePercent,
+                sectionPercent,
+                percent = Math.Round((lecturePercent + sectionPercent) / 2, 1),
+                belowMinimum = (lecturePercent + sectionPercent) / 2 < MinimumPercent
+            };
+        }).ToList();
+
+        return Ok(new { sectionId = id, minimum = MinimumPercent, rows });
+    }
+
+    /// <summary>
+    /// تسجيل غياب أو حضور. الدكتور للمحاضرة بس، والمعيد للسكشن بس،
+    /// والطالب ممنوع تمامًا (403 من الـAuthorize).
+    /// </summary>
+    [HttpPost]
+    [Authorize(Roles = "Doctor,Ta")]
+    public async Task<IActionResult> Record([FromBody] RecordAttendanceRequest request)
+    {
+        if (request == null) return BadRequest(new { message = "طلب غير صالح." });
+
+        var userId = User.GetUserId();
+        var role = User.GetRole();
+
+        var enrollment = _db.Enrollments.FirstOrDefault(e => e.Id == request.EnrollmentId);
+        if (enrollment == null) return NotFound(new { message = "التسجيل غير موجود." });
+
+        var section = _db.Sections.FirstOrDefault(s => s.Id == enrollment.SectionId);
+        if (section == null) return NotFound(new { message = "السكشن غير موجود." });
+
+        var kind = string.Equals(request.Kind, "Lecture", StringComparison.OrdinalIgnoreCase) ? "Lecture" : "Section";
+
+        if (role == UserRole.Doctor)
+        {
+            if (kind != "Lecture")
+                return BadRequest(new { message = "الدكتور بيسجّل حضور المحاضرة فقط. السكشن للمعيد." });
+            if (section.Lecture?.DoctorId != userId)
+                return Forbid();
+        }
+        else
+        {
+            if (kind != "Section")
+                return BadRequest(new { message = "المعيد بيسجّل حضور السكشن فقط. المحاضرة للدكتور." });
+            if (section.TaId != userId)
+                return Forbid();
+        }
+
+        var status = Enum.TryParse<AttendanceStatus>(request.Status ?? "Absent", true, out var parsed)
+            ? parsed
+            : AttendanceStatus.Absent;
+
+        var refId = kind == "Lecture" ? section.LectureId : section.Id;
+
+        // سطر واحد لكل طالب في كل جلسة: لو موجود بيتحدّث بدل ما يتكرر
+        var existing = _db.Attendance.FirstOrDefault(a =>
+            a.StudentId == enrollment.StudentId && a.SectionId == section.Id && a.Kind == kind &&
+            a.RefId == refId && a.SessionDate.Date == request.SessionDate.Date);
+
+        if (existing == null)
+        {
+            existing = new Attendance
+            {
+                StudentId = enrollment.StudentId,
+                SectionId = section.Id,
+                Kind = kind,
+                RefId = refId,
+                SessionDate = request.SessionDate.Date
+            };
+            _db.Attendance.Add(existing);
+        }
+
+        existing.Status = status;
+        existing.RecordedById = userId;
+        existing.RecordedByRole = role.ToString();
+        existing.RecordedAt = DateTime.UtcNow;
+        _db.Attendance.Update(existing);
+
+        await _db.SaveChangesAsync();
+
+        return Ok(new
+        {
+            ok = true,
+            studentId = enrollment.StudentId,
+            sectionId = section.Id,
+            kind,
+            sessionDate = existing.SessionDate,
+            status = existing.Status.ToString(),
+            recordedBy = userId
+        });
+    }
+
+    private static double Percent(int absences, int sessions)
+    {
+        if (sessions <= 0) return 100d;
+        var attended = Math.Max(0, sessions - absences);
+        return Math.Round(attended * 100d / sessions, 1);
+    }
+}
+
+public class RecordAttendanceRequest
+{
+    public int EnrollmentId { get; set; }
+    public string Kind { get; set; } = "Section";
+    public DateTime SessionDate { get; set; } = DateTime.UtcNow;
+    public string Status { get; set; } = "Absent";
+}

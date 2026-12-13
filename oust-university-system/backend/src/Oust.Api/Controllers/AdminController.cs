@@ -199,7 +199,7 @@ public class AdminController : ControllerBase
 
         if (user.Role == UserRole.Doctor || user.Role == UserRole.Ta)
         {
-            var hasSections = await _db.Sections.AnyAsync(s => s.DoctorId == id || s.TaId == id);
+            var hasSections = await _db.Sections.AnyAsync(s => s.TaId == id) || await _db.Lectures.AnyAsync(l => l.DoctorId == id);
             if (hasSections)
                 return BadRequest(new { message = "الدكتور/المعيد مسند لسكاشن. لازم تعيد إسناد السكاشن الأول." });
         }

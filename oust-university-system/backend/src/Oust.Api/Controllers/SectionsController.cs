@@ -45,7 +45,7 @@ public class SectionsController : ControllerBase
         {
             sections = await _db.Sections
                 
-                .Where(s => role == UserRole.Doctor ? s.DoctorId == userId : s.TaId == userId)
+                .Where(s => role == UserRole.Doctor ? s.Lecture.DoctorId == userId : s.TaId == userId)
                 .OrderBy(s => s.Id)
                 .ToListAsync();
         }
@@ -71,7 +71,7 @@ public class SectionsController : ControllerBase
         if (section == null || section.Course == null)
             return NotFound(new { message = "السكشن غير موجود." });
 
-        if (role != UserRole.Admin && section.DoctorId != userId && section.TaId != userId)
+        if (role != UserRole.Admin && section.Lecture?.DoctorId != userId && section.TaId != userId)
             return Forbid();
 
         var enrollments = await _db.Enrollments

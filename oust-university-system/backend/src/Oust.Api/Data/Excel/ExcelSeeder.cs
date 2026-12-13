@@ -154,34 +154,68 @@ public static class ExcelSeeder
             }
         }
 
-        var sectionCounter = 0;
-        foreach (var course in courses)
+        // ------------------------------------------------------------------
+        //  محاضرة للدكتور + سكاشن للمعيدين، بمواعيد مالهاش تعارض داخل نفس الفرقة.
+        //  كل فرقة عندها 25 خانة (5 أيام × 5 مواعيد)، وكل مقرر بياخد 3 خانات مختلفة.
+        // ------------------------------------------------------------------
+        var combos = new List<(string Day, string Start, string End)>();
+        foreach (var day in days)
         {
-            var candidates = doctorsByCode.TryGetValue(course.Code, out var list) && list.Count > 0
-                ? list
-                : doctors.Select(d => d.Id).ToList();
+            foreach (var slot in slots) combos.Add((day, slot.Item1, slot.Item2));
+        }
 
-            for (var k = 0; k < 2; k++)
+        var coursesByLevel = courses
+            .GroupBy(c => new { c.FacultyId, c.LevelNumber })
+            .OrderBy(g => g.Key.FacultyId).ThenBy(g => g.Key.LevelNumber)
+            .ToList();
+
+        var courseCounter = 0;
+        foreach (var group in coursesByLevel)
+        {
+            var index = 0;
+            foreach (var course in group.OrderBy(c => c.Code))
             {
-                var doctorId = candidates[(sectionCounter + k) % candidates.Count];
+                var candidates = doctorsByCode.TryGetValue(course.Code, out var list) && list.Count > 0
+                    ? list
+                    : doctors.Select(d => d.Id).ToList();
+
+                var doctorId = candidates[courseCounter % candidates.Count];
                 var tasOfDoctor = doctorTas.TryGetValue(doctorId, out var tas) && tas.Count > 0
                     ? tas
                     : assistants.Select(a => a.Id).ToList();
-                var slot = slots[(sectionCounter + k) % slots.Length];
 
-                db.Sections.Add(new Section
+                var lectureSlot = combos[index % combos.Count];
+                var lecture = new Lecture
                 {
                     CourseId = course.Id,
                     DoctorId = doctorId,
-                    TaId = tasOfDoctor[k % tasOfDoctor.Count],
-                    Day = days[(sectionCounter * 2 + k) % days.Length],
-                    StartTime = slot.Item1,
-                    EndTime = slot.Item2,
-                    Room = $"قاعة {course.FacultyId}-{100 + sectionCounter * 10 + k}",
-                    Capacity = 60
-                });
+                    Day = lectureSlot.Day,
+                    StartTime = lectureSlot.Start,
+                    EndTime = lectureSlot.End,
+                    Room = $"مدرج {course.FacultyId}-{200 + index}",
+                    Capacity = 200
+                };
+                db.Lectures.Add(lecture);
+
+                for (var k = 0; k < 2; k++)
+                {
+                    var sectionSlot = combos[(index + 5 * (k + 1)) % combos.Count];
+                    db.Sections.Add(new Section
+                    {
+                        CourseId = course.Id,
+                        LectureId = lecture.Id,
+                        TaId = tasOfDoctor[k % tasOfDoctor.Count],
+                        Day = sectionSlot.Day,
+                        StartTime = sectionSlot.Start,
+                        EndTime = sectionSlot.End,
+                        Room = $"قاعة {course.FacultyId}-{100 + index * 10 + k}",
+                        Capacity = 60
+                    });
+                }
+
+                index++;
+                courseCounter++;
             }
-            sectionCounter++;
         }
 
         var levels = db.Levels.OrderBy(l => l.FacultyId).ThenBy(l => l.Number).ToList();
@@ -288,6 +322,56 @@ public static class ExcelSeeder
                         EnteredAt = DateTime.UtcNow
                     });
                 }
+            }
+        }
+
+        // ------------------------------------------------------------------
+        //  حضور وغياب: بنخزّن الغياب بس (سطر لكل غيبة)، والنسبة بتتحسب من عدد
+        //  المحاضرات/السكاشن الكلي. كل طالب عنده نسبة مختلفة (ثابتة بالهاش).
+        // ------------------------------------------------------------------
+        var lectureByCourse = db.Lectures.Items.GroupBy(l => l.CourseId).ToDictionary(g => g.Key, g => g.First());
+        var sectionByCourse = db.Sections.Items.GroupBy(s => s.CourseId).ToDictionary(g => g.Key, g => g.OrderBy(s => s.Id).First());
+        var lectureOfSection = db.Sections.Items.ToDictionary(s => s.Id, s => s.LectureId);
+
+        foreach (var enrollment in db.Enrollments.Items.ToList())
+        {
+            if (!lectureByCourse.TryGetValue(enrollment.CourseId, out var lecture)) continue;
+            if (!sectionByCourse.TryGetValue(enrollment.CourseId, out var section)) continue;
+
+            var seed = Hash(enrollment.Id * 104729L);
+            var lectureAbsences = seed % 4;          // 0..3 من 12 محاضرة
+            var sectionAbsences = (seed >> 3) % 5;   // 0..4 من 12 سكشن
+
+            for (var i = 0; i < lectureAbsences; i++)
+            {
+                db.Attendance.Add(new Attendance
+                {
+                    StudentId = enrollment.StudentId,
+                    SectionId = section.Id,
+                    Kind = "Lecture",
+                    RefId = lecture.Id,
+                    SessionDate = DateTime.UtcNow.Date.AddDays(-7 * (i + 1)),
+                    Status = AttendanceStatus.Absent,
+                    RecordedById = lecture.DoctorId,
+                    RecordedByRole = "Doctor",
+                    RecordedAt = DateTime.UtcNow.Date.AddDays(-7 * (i + 1))
+                });
+            }
+
+            for (var i = 0; i < sectionAbsences; i++)
+            {
+                db.Attendance.Add(new Attendance
+                {
+                    StudentId = enrollment.StudentId,
+                    SectionId = section.Id,
+                    Kind = "Section",
+                    RefId = section.Id,
+                    SessionDate = DateTime.UtcNow.Date.AddDays(-7 * (i + 1)).AddDays(1),
+                    Status = AttendanceStatus.Absent,
+                    RecordedById = section.TaId,
+                    RecordedByRole = "Ta",
+                    RecordedAt = DateTime.UtcNow.Date.AddDays(-7 * (i + 1)).AddDays(1)
+                });
             }
         }
 

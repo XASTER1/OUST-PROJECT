@@ -56,8 +56,29 @@ public static class Mappers
         StartTime = section.StartTime,
         EndTime = section.EndTime,
         Room = section.Room,
-        DoctorName = section.Doctor?.FullName ?? string.Empty,
+        DoctorName = section.Lecture?.Doctor?.FullName ?? string.Empty,
         TaName = section.TeachingAssistant?.FullName ?? string.Empty,
+        CreditHours = course?.CreditHours ?? 0,
+        LectureId = section?.LectureId ?? 0,
+        LectureDay = section?.Lecture?.Day ?? string.Empty,
+        LectureStartTime = section?.Lecture?.StartTime ?? string.Empty,
+        LectureEndTime = section?.Lecture?.EndTime ?? string.Empty,
+        LectureRoom = section?.Lecture?.Room ?? string.Empty
+    };
+
+    public static LectureDto ToLectureDto(Lecture lecture, Course course, int sectionCount = 0, int students = 0) => new()
+    {
+        Id = lecture.Id,
+        CourseId = lecture.CourseId,
+        CourseCode = course?.Code ?? string.Empty,
+        CourseName = course?.NameAr ?? string.Empty,
+        Day = lecture.Day,
+        StartTime = lecture.StartTime,
+        EndTime = lecture.EndTime,
+        Room = lecture.Room,
+        DoctorName = lecture.Doctor?.FullName ?? string.Empty,
+        SectionCount = sectionCount,
+        Students = students,
         CreditHours = course?.CreditHours ?? 0
     };
 
@@ -87,7 +108,7 @@ public static class Mappers
             Percent = result.Percent,
             Letter = result.Letter,
             Points = result.Points,
-            DoctorName = section?.Doctor?.FullName ?? string.Empty,
+            DoctorName = section?.Lecture?.Doctor?.FullName ?? string.Empty,
             SectionName = section == null ? string.Empty : $"{course.Code} — سكشن {section.Id}",
             Day = section?.Day ?? string.Empty,
             StartTime = section?.StartTime ?? string.Empty,

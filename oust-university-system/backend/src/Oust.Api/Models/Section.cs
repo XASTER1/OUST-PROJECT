@@ -1,14 +1,18 @@
 namespace Oust.Api.Models;
 
-/// <summary>سكشن (مجموعة) لمقرر: له دكتور ومعيد وموعد وقاعة.</summary>
+/// <summary>
+/// سكشن (مجموعة) تابع لمحاضرة: المعيد هو اللي بيدرّسه.
+/// الدكتور مش بيدرّس سكشن — بيدرّس محاضرة (Lecture).
+/// </summary>
 public class Section
 {
     public int Id { get; set; }
     public int CourseId { get; set; }
     public Course Course { get; set; }
 
-    public int DoctorId { get; set; }
-    public AppUser Doctor { get; set; }
+    /// <summary>المحاضرة اللي السكشن تابع لها.</summary>
+    public int LectureId { get; set; }
+    public Lecture Lecture { get; set; }
 
     public int TaId { get; set; }
     public AppUser TeachingAssistant { get; set; }
