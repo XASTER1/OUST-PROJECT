@@ -9,15 +9,19 @@
   var CONFIG_KEY = 'oust.config';
   var TOKEN_KEY = 'oust.token';
 
+  /* عنوان الـAPI الافتراضي: النشر الحقيقي على Railway. الوضع auto بيفحص /api/health
+     ولو الخادم مش راد بيرجع لوضع الديمو المحلي تلقائيًا. */
+  var DEFAULT_API_BASE = 'https://oust-project-production.up.railway.app';
+
   function loadConfig() {
     try {
       var raw = JSON.parse(localStorage.getItem(CONFIG_KEY) || '{}');
       return {
-        base: raw.base || 'http://localhost:5080',
+        base: raw.base || DEFAULT_API_BASE,
         mode: raw.mode || 'auto'
       };
     } catch (e) {
-      return { base: 'http://localhost:5080', mode: 'auto' };
+      return { base: DEFAULT_API_BASE, mode: 'auto' };
     }
   }
 

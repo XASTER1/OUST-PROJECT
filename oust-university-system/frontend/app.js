@@ -1033,7 +1033,7 @@
 
     document.getElementById('btn-save-settings').addEventListener('click', function () {
       Api.setConfig({
-        base: document.getElementById('api-base').value.trim() || 'http://localhost:5080',
+        base: document.getElementById('api-base').value.trim() || 'https://oust-project-production.up.railway.app',
         mode: document.getElementById('mode-select').value
       });
       document.getElementById('settings-panel').hidden = true;
