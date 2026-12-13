@@ -1,0 +1,68 @@
+# فحص دخان على الموقع المنشور: بيمشي بعد أي push على main وكل 6 ساعات،
+# وبيفشل بصوت عالي لو الصفحة أو ملف التنسيق أو اللوجو أو الـAPI وقعوا.
+# قراءة فقط — مش بيعمل أي تعديل.
+name: Live smoke check
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Page responds with real HTML
+        run: |
+          set -euo pipefail
+          page="https://xaster1.github.io/OUST-PROJECT/oust-university-system/frontend/index.html"
+          code=$(curl -sS -o /tmp/page.html -w '%{http_code}' --max-time 30 "$page")
+          echo "GET $page -> $code"
+          test "$code" = "200" || { echo "::error::page returned $code"; exit 1; }
+          bytes=$(wc -c < /tmp/page.html); echo "bytes: $bytes"
+          test "$bytes" -gt 2000 || { echo "::error::page is only $bytes bytes (empty deploy)"; exit 1; }
+          grep -q 'id="login-view"' /tmp/page.html || { echo "::error::login markup missing"; exit 1; }
+
+      - name: Stylesheet loads and is the real one
+        run: |
+          set -euo pipefail
+          css="https://xaster1.github.io/OUST-PROJECT/oust-university-system/frontend/style.css"
+          code=$(curl -sS -o /tmp/style.css -w '%{http_code}' --max-time 30 "$css")
+          echo "GET $css -> $code"
+          test "$code" = "200" || { echo "::error::style.css returned $code"; exit 1; }
+          bytes=$(wc -c < /tmp/style.css); echo "bytes: $bytes"
+          test "$bytes" -gt 5000 || { echo "::error::style.css is only $bytes bytes"; exit 1; }
+          grep -q '\.login-card' /tmp/style.css || { echo "::error::not the app stylesheet"; exit 1; }
+
+      - name: Logo loads as a real PNG
+        run: |
+          set -euo pipefail
+          logo="https://xaster1.github.io/OUST-PROJECT/oust-university-system/frontend/assets/logo-oust.png"
+          code=$(curl -sS -o /tmp/logo.png -w '%{http_code}' --max-time 30 "$logo")
+          echo "GET $logo -> $code"
+          test "$code" = "200" || { echo "::error::logo returned $code"; exit 1; }
+          bytes=$(wc -c < /tmp/logo.png); echo "bytes: $bytes"
+          test "$bytes" -gt 2000 || { echo "::error::logo is only $bytes bytes"; exit 1; }
+          head -c 8 /tmp/logo.png | od -An -tx1 | tr -d ' \n' | grep -q '^89504e470d0a1a0a' || { echo "::error::logo is not a PNG"; exit 1; }
+
+      - name: Deployed API answers with the real workbook
+        run: |
+          set -euo pipefail
+          api="https://oust-project-production.up.railway.app/api/health"
+          code=$(curl -sS -o /tmp/health.json -w '%{http_code}' --max-time 45 "$api")
+          echo "GET $api -> $code"
+          test "$code" = "200" || { echo "::error::API health returned $code"; exit 1; }
+          python3 - <<'PY'
+          import json
+          data = json.load(open('/tmp/health.json'))
+          print('health:', json.dumps(data)[:200])
+          assert data.get('status') == 'ok', 'status is not ok'
+          users = (data.get('dataStore') or {}).get('users', 0)
+          assert users > 7000, f'only {users} users'
+          print('users:', users)
+          PY
