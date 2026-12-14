@@ -696,65 +696,67 @@
     if (rp) rp.addEventListener('click', function () { window.print(); });
   };
 
-  /* الأدمن والدكتور والمعيد: إرسال إنذار أكاديمي لطالب في مادة. */
+  /* الأدمن والدكتور والمعيد: إرسال إنذار أكاديمي لطالب في مادة.
+     الطالب بيتختار من طلبة المادة المختارة بس، والقايمة بتيجي من السيرفر لكل طلبة المادة. */
   VIEWS.warn = async function (root) {
     var isAdmin = state.user.role === 'Admin';
     var courses = [];
-    var students = [];
 
-    var adminQuery = state.params.q || '';
     if (isAdmin) {
       var all = await Api.courses();
       courses = all.map(function (c) { return { code: c.code, name: c.nameAr }; });
-      var page = await Api.students({ q: adminQuery, page: 1, pageSize: 100 });
-      students = page.rows
-        .filter(function (r) { return r.role === 'Student'; })
-        .map(function (r) { return { id: r.id, code: r.code, fullName: r.fullName }; });
     } else {
       var mine = await Api.schedule();
       var seen = {};
       mine.forEach(function (s) {
         if (!seen[s.courseCode]) { seen[s.courseCode] = 1; courses.push({ code: s.courseCode, name: s.courseName }); }
       });
-      for (var i = 0; i < Math.min(mine.length, 5); i++) {
-        try {
-          var roster = await Api.sectionStudents(mine[i].id);
-          (roster.rows || []).forEach(function (r) {
-            if (!students.some(function (x) { return x.id === r.studentId; })) {
-              students.push({ id: r.studentId, code: r.code, fullName: r.fullName });
-            }
-          });
-        } catch (e) { /* سكشن مش متاح، نكمل */ }
-      }
     }
 
-    if (!courses.length || !students.length) {
-      var missing = [];
-      if (!courses.length) missing.push('مادة');
-      if (!students.length) missing.push('طالب');
-      root.innerHTML = '<div class="card empty"><h3>مفيش ' + missing.join(' ولا ') + ' متاح لحسابك دلوقتي.</h3></div>';
+    if (!courses.length) {
+      root.innerHTML = '<div class="card empty"><h3>مفيش مادة متاحة لحسابك دلوقتي.</h3></div>';
       return;
     }
+
+    var courseCode = state.params.course || courses[0].code;
+    if (!courses.some(function (c) { return c.code === courseCode; })) courseCode = courses[0].code;
+    var q = state.params.q || '';
+
+    // مفيش قايمة محمّلة مقدمًا: الطالب بيظهر بس بعد بحث، والبحث على السيرفر فوق كل طلبة المادة.
+    var rows = [];
+    var total = 0;
+    if (q) {
+      var cand = await Api.warningsCandidates(courseCode, q);
+      rows = cand.rows || [];
+      total = (cand.total === undefined || cand.total === null) ? rows.length : cand.total;
+    }
+    var badge = total
+      ? (rows.length < total ? nf(rows.length) + ' من ' + nf(total) : nf(total) + ' طالب')
+      : 'مفيش طالب';
+    var emptyText = q ? 'مفيش طالب مطابق في المادة دي' : 'اكتب كود الطالب أو اسمه وابحث';
 
     root.innerHTML =
       '<div class="card" style="max-width:640px">' +
         '<div class="field"><label for="warn-course">المادة</label>' +
           '<select id="warn-course" class="input">' +
             courses.map(function (c) {
-              return '<option value="' + esc(c.code) + '">' + esc(c.code + ' — ' + c.name) + '</option>';
+              return '<option value="' + esc(c.code) + '"' + (c.code === courseCode ? ' selected' : '') + '>' +
+                esc(c.code + ' — ' + c.name) + '</option>';
             }).join('') +
           '</select></div>' +
-        (isAdmin ? '<div class="field"><label for="warn-q">بحث بالكود أو الاسم</label>' +
+        '<div class="field"><label for="warn-q">بحث بالكود أو الاسم</label>' +
           '<div class="search-bar">' +
-            '<input id="warn-q" class="input search-input" type="search" placeholder="كود الطالب أو اسمه" value="' + esc(adminQuery) + '">' +
+            '<input id="warn-q" class="input search-input" type="search" placeholder="كود الطالب أو اسمه" value="' + esc(q) + '">' +
             '<button class="btn btn-primary" type="button" id="warn-search">بحث</button>' +
-            '<span class="badge badge-muted search-count">' + nf(students.length) + ' طالب</span>' +
-          '</div></div>' : '') +
+            (q ? '<span class="badge badge-muted search-count">' + badge + '</span>' : '') +
+          '</div></div>' +
         '<div class="field"><label for="warn-student">الطالب</label>' +
-          '<select id="warn-student" class="input">' +
-            students.map(function (s) {
-              return '<option value="' + s.id + '">' + esc(s.code + ' — ' + s.fullName) + '</option>';
-            }).join('') +
+          '<select id="warn-student" class="input"' + (rows.length ? '' : ' disabled') + '>' +
+            (rows.length
+              ? rows.map(function (s) {
+                  return '<option value="' + s.studentId + '">' + esc(s.code + ' — ' + s.fullName) + '</option>';
+                }).join('')
+              : '<option value="">' + emptyText + '</option>') +
           '</select></div>' +
         '<div class="field"><label>السبب</label>' +
           '<label class="radio"><input type="radio" name="warn-reason" value="Attendance" checked> بسبب الحضور</label>' +
@@ -763,26 +765,34 @@
         '<div class="field"><label for="warn-note">ملاحظة (اختياري)</label>' +
           '<textarea id="warn-note" class="input" rows="3"></textarea></div>' +
         '<p id="warn-error" class="form-error" hidden></p>' +
-        '<button class="btn btn-primary" type="button" id="warn-send">إرسال الإنذار</button>' +
+        '<button class="btn btn-primary" type="button" id="warn-send"' + (rows.length ? '' : ' disabled') + '>إرسال الإنذار</button>' +
       '</div>';
 
-    var searchBtn = root.querySelector('#warn-search');
-    if (searchBtn) {
-      searchBtn.addEventListener('click', function () {
-        navigate('warn', { q: root.querySelector('#warn-q').value.trim() }, true);
-      });
+    var courseEl = root.querySelector('#warn-course');
+    courseEl.addEventListener('change', function () {
+      navigate('warn', { course: courseEl.value, q: '' }, true);
+    });
+
+    var searchBox = root.querySelector('#warn-q');
+    function runSearch() {
+      navigate('warn', { course: courseEl.value, q: searchBox.value.trim() }, true);
     }
+    root.querySelector('#warn-search').addEventListener('click', runSearch);
+    searchBox.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); runSearch(); }
+    });
 
     var errEl = root.querySelector('#warn-error');
-    root.querySelector('#warn-send').addEventListener('click', function () {
-      var btn = root.querySelector('#warn-send');
-      var reason = root.querySelector('input[name="warn-reason"]:checked').value;
-      btn.disabled = true;
+    var sendBtn = root.querySelector('#warn-send');
+    sendBtn.addEventListener('click', function () {
+      var studentEl = root.querySelector('#warn-student');
+      if (!studentEl.value) return;
+      sendBtn.disabled = true;
       errEl.hidden = true;
       Api.createWarning({
-        studentId: Number(root.querySelector('#warn-student').value),
-        courseCode: root.querySelector('#warn-course').value,
-        reason: reason,
+        studentId: Number(studentEl.value),
+        courseCode: courseEl.value,
+        reason: root.querySelector('input[name="warn-reason"]:checked').value,
         note: root.querySelector('#warn-note').value.trim()
       }).then(function () {
         root.querySelector('#warn-note').value = '';
@@ -790,7 +800,7 @@
       }).catch(function (e) {
         errEl.textContent = e.message || 'تعذّر إرسال الإنذار.';
         errEl.hidden = false;
-      }).then(function () { btn.disabled = false; });
+      }).then(function () { sendBtn.disabled = false; });
     });
   };
 

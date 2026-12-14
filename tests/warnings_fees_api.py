@@ -12,6 +12,7 @@ Prints one line per test and a pass/fail count. Exit code 1 if anything fails.
 """
 import json
 import sys
+import urllib.parse
 import urllib.error
 import urllib.request
 
@@ -76,22 +77,96 @@ open_fees = [n for n in mine.get("notices", []) if n.get("kind") == "Fees" and n
 check("fees: back to Paid clears the open notice",
       mine.get("status") == "Paid" and len(open_fees) == 0, mine)
 
-# --- warnings by each role, and the 403 walls ---
-status, _ = call("POST", "/api/warnings", {"studentId": student_id, "courseCode": "CS112",
+# --- the picker: only students enrolled in the chosen course, searched on the server ---
+def candidates(token, course, q=""):
+    path = "/api/warnings/candidates?courseCode=" + urllib.parse.quote(course)
+    if q:
+        path += "&q=" + urllib.parse.quote(q)
+    return call("GET", path, token=token)
+
+
+def first_candidate(token, course):
+    status, body = candidates(token, course)
+    rows = body.get("rows", [])
+    return rows[0] if rows else None
+
+
+status, cs201 = candidates(admin, "CS201")
+cs201_rows = cs201.get("rows", [])
+check("picker: admin gets CS201 students", status == 200 and cs201.get("total", 0) > 0, (status, cs201))
+check("picker: CS201 holds only engineering students",
+      bool(cs201_rows) and all(r["code"].startswith("ENG-") for r in cs201_rows), cs201_rows[:3])
+check("picker: CS201 total is the whole enrolled list, not a hidden cap",
+      cs201.get("total", 0) >= len(cs201_rows) and cs201.get("returned") == len(cs201_rows), cs201.get("total"))
+status, no_cs = candidates(admin, "CS201", "CS-1-0002")
+check("picker: a Computers student is not offered for CS201", no_cs.get("rows") == [], no_cs)
+probe = cs201_rows[0]
+status, by_code = candidates(admin, "CS201", probe["code"])
+check("picker: search by code finds the enrolled student",
+      [r["studentId"] for r in by_code.get("rows", [])] == [probe["studentId"]], by_code.get("rows", [])[:3])
+status, by_name = candidates(admin, "CS201", probe["fullName"][:8])
+check("picker: search by name finds the enrolled student",
+      any(r["studentId"] == probe["studentId"] for r in by_name.get("rows", [])), by_name.get("rows", [])[:3])
+status, empty = candidates(admin, "CS201", "ZZZ-9-9999")
+check("picker: a search with no match returns nothing, not the whole list", empty.get("rows") == [], empty)
+status, foreign = candidates(doctor, "MTH101")
+check("picker: a doctor gets nobody for a course he does not lecture",
+      status == 200 and foreign.get("total", 0) == 0, (status, foreign))
+status, _ = candidates(admin, "NOPE999")
+check("picker: unknown course rejected", status == 400, status)
+
+# --- enrollment is enforced on the server, not only in the picker ---
+doc_course = "CS112"
+doc_pick = first_candidate(doctor, doc_course)
+check("warning: doctor has a candidate in his own course", doc_pick is not None, doc_pick)
+status, _ = call("POST", "/api/warnings", {"studentId": doc_pick["studentId"], "courseCode": doc_course,
                                            "reason": "Attendance", "note": "doctor own course"}, token=doctor)
-check("warning: doctor may warn on a course he lectures", status == 200, status)
-status, _ = call("POST", "/api/warnings", {"studentId": student_id, "courseCode": "MTH101",
+check("warning: doctor may warn an enrolled student on a course he lectures", status == 200, status)
+
+ta_course = "CS111"
+ta_pick = first_candidate(ta, ta_course)
+check("warning: ta has a candidate in his own section", ta_pick is not None, ta_pick)
+status, _ = call("POST", "/api/warnings", {"studentId": ta_pick["studentId"], "courseCode": ta_course,
+                                           "reason": "WeakResults", "note": "ta own course"}, token=ta)
+check("warning: ta may warn an enrolled student in his section", status == 200, status)
+
+status, admin_pick = candidates(admin, doc_course)
+admin_row = (admin_pick.get("rows") or [None])[0]
+status, _ = call("POST", "/api/warnings", {"studentId": admin_row["studentId"], "courseCode": doc_course,
+                                           "reason": "WeakResults", "note": "admin any course"}, token=admin)
+check("warning: admin may warn any student enrolled in the course", status == 200, status)
+
+# CS-1-0002 من كلية الحاسبات ومش مسجّل في CS201 (مادة هندسة) — لازم يترفض
+status, _ = call("POST", "/api/warnings", {"studentId": student_id, "courseCode": "CS201",
+                                           "reason": "Attendance"}, token=admin)
+check("warning: admin rejected for a student not enrolled in the course", status == 400, status)
+
+# كل مادة عندها محاضرة واحدة للدكتور في البيانات دي، فحالة «طالب في المادة بس مش في محاضرته»
+# مش موجودة؛ اللي بيتختبر إن الدكتور ما يقدرش ينذر طالب مش مسجّل في مادته أصلًا.
+status, doc_absent = candidates(doctor, doc_course, probe["code"])
+check("warning: setup: that student is not in the doctor's course", doc_absent.get("rows") == [], doc_absent)
+status, _ = call("POST", "/api/warnings", {"studentId": probe["studentId"], "courseCode": doc_course,
+                                           "reason": "Attendance"}, token=doctor)
+check("warning: doctor rejected for a student not enrolled in his course", status == 400, status)
+status, _ = call("POST", "/api/warnings", {"studentId": probe["studentId"], "courseCode": doc_course,
+                                           "reason": "Attendance", "note": "admin sees the whole course"}, token=admin)
+check("warning: admin is not exempt from the enrollment check on that course", status == 400, status)
+
+ta_ids = {r["studentId"] for r in (candidates(ta, ta_course)[1].get("rows") or [])}
+ta_admin = candidates(admin, ta_course)[1].get("rows") or []
+ta_outside = next((r for r in ta_admin if r["studentId"] not in ta_ids), None)
+check("warning: setup found a student in the course but outside the ta's sections", ta_outside is not None, ta_outside)
+if ta_outside:
+    status, _ = call("POST", "/api/warnings", {"studentId": ta_outside["studentId"], "courseCode": ta_course,
+                                               "reason": "Attendance"}, token=ta)
+    check("warning: ta rejected for a student outside his sections", status == 400, status)
+
+status, _ = call("POST", "/api/warnings", {"studentId": doc_pick["studentId"], "courseCode": "MTH101",
                                            "reason": "Attendance"}, token=doctor)
 check("warning: doctor blocked on a course he does not lecture", status == 403, status)
-status, _ = call("POST", "/api/warnings", {"studentId": student_id, "courseCode": "CS111",
-                                           "reason": "WeakResults", "note": "ta own course"}, token=ta)
-check("warning: ta may warn on a course he has a section on", status == 200, status)
-status, _ = call("POST", "/api/warnings", {"studentId": student_id, "courseCode": "PHY101",
+status, _ = call("POST", "/api/warnings", {"studentId": doc_pick["studentId"], "courseCode": "PHY101",
                                            "reason": "Attendance"}, token=ta)
 check("warning: ta blocked on a foreign course", status == 403, status)
-status, _ = call("POST", "/api/warnings", {"studentId": student_id, "courseCode": "MTH101",
-                                           "reason": "WeakResults", "note": "admin any course"}, token=admin)
-check("warning: admin may warn on any course", status == 200, status)
 status, _ = call("POST", "/api/warnings", {"studentId": student_id, "courseCode": "CS112",
                                            "reason": "Attendance"}, token=student)
 check("warning: student cannot create one", status == 403, status)
@@ -103,8 +178,22 @@ status, _ = call("POST", "/api/warnings", {"studentId": 999999, "courseCode": "M
 check("warning: unknown student rejected", status == 400, status)
 
 # --- the student sees his own warnings, and they are marked seen ---
+status, me = call("GET", "/api/admin/users?q=CS-1-0002", token=admin)
+me_row = (me.get("rows") or [{}])[0]
+status, course_list = call("GET", "/api/courses", token=admin)
+mine_course = None
+for c in course_list:
+    if c.get("facultyId") != me_row.get("facultyId") or c.get("levelNumber") != me_row.get("levelNumber"):
+        continue
+    if candidates(admin, c["code"], "CS-1-0002")[1].get("rows"):
+        mine_course = c["code"]
+        break
+check("setup: found a course the student is enrolled in", mine_course is not None, mine_course)
+for _ in range(2):
+    call("POST", "/api/warnings", {"studentId": student_id, "courseCode": mine_course,
+                                   "reason": "Attendance"}, token=admin)
 status, warnings = call("GET", "/api/warnings/mine", token=student)
-check("student: sees his own warnings", len(warnings) >= 3, len(warnings))
+check("student: sees his own warnings", len(warnings) >= 2, len(warnings))
 check("student: warnings come back as seen", all(w.get("seenByStudent") for w in warnings), warnings[:1])
 status, admin_view = call("GET", "/api/warnings?studentId=%d" % student_id, token=admin)
 check("admin: sees the seen flag set", all(w.get("seenByStudent") for w in admin_view), admin_view[:1])

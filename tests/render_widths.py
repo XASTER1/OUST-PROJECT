@@ -29,9 +29,9 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FE = os.path.join(REPO, "oust-university-system", "frontend")
 CHROME = os.environ.get("CHROME", "google-chrome")
 COMBOS = [
-    ("Admin", "admin", "Xaster@00", ["dashboard", "fees"]),
+    ("Admin", "admin", "Xaster@00", ["dashboard", "fees", "warn"]),
     ("Student", "CS-1-0001", "Oust@2026", ["dashboard", "warnings"]),
-    ("Doctor", "DR-CS-01", "Oust@2026", ["dashboard"]),
+    ("Doctor", "DR-CS-01", "Oust@2026", ["dashboard", "warn"]),
     ("Ta", "TA-CS-01", "Oust@2026", ["dashboard"]),
 ]
 HARNESS = """<html><body style="margin:0"><iframe id="f" style="border:0;width:100%%;height:100vh"></iframe>

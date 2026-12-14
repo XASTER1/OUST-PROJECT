@@ -271,6 +271,30 @@
       return delay({ ok: true });
     },
 
+    warningsCandidates: function (courseCode, q) {
+      var db = Demo.db();
+      var course = null;
+      db.courses.forEach(function (c) { if (c.code === courseCode) course = c; });
+      if (!course) return Promise.reject(fail('اختار المادة.', 400));
+      var secIds = {};
+      db.sections.forEach(function (s) { if (s.courseId === course.id) secIds[s.id] = 1; });
+      var ids = {};
+      db.enrollments.forEach(function (e) { if (secIds[e.sectionId]) ids[e.studentId] = 1; });
+      var list = db.students.filter(function (s) { return ids[s.id]; });
+      if (q) {
+        var term = String(q).trim().toLowerCase();
+        list = list.filter(function (s) {
+          return s.code.toLowerCase().indexOf(term) >= 0 || s.fullName.toLowerCase().indexOf(term) >= 0;
+        });
+      }
+      var total = list.length;
+      var rows = list.slice()
+        .sort(function (a, b) { return a.code < b.code ? -1 : (a.code > b.code ? 1 : 0); })
+        .slice(0, 200)
+        .map(function (s) { return { studentId: s.id, code: s.code, fullName: s.fullName }; });
+      return delay({ total: total, returned: rows.length, rows: rows });
+    },
+
     students: function (query) {
       var db = Demo.db();
       query = query || {};
@@ -854,6 +878,12 @@
     },
     createWarning: function (payload) {
       return request('/api/warnings', { method: 'POST', body: payload });
+    },
+    warningsCandidates: function (courseCode, q) {
+      if (this.mode !== 'api') return Demo.warningsCandidates(courseCode, q);
+      var qs = 'courseCode=' + encodeURIComponent(courseCode);
+      if (q) qs += '&q=' + encodeURIComponent(q);
+      return request('/api/warnings/candidates?' + qs);
     },
     sectionStudents: function (sectionId) {
       return request('/api/attendance/section/' + sectionId);
