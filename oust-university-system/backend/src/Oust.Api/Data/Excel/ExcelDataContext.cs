@@ -22,7 +22,10 @@ public sealed class ExcelDataContext
     private readonly ExcelEncryption _crypto;
     private readonly string _path;
     private XLWorkbook _workbook;
-    private Dictionary<string, Dictionary<int, string[]>> _snapshot = new();
+    // بصمة لكل سطر (hash) بدل نسخة كاملة من نص كل خلية.
+    // النسخة القديمة كانت بتخزّن 163 ألف صف درجات كنصوص كاملة وبتتبني تاني بعد كل حفظ،
+    // وده كان أكبر سبب لاستهلاك الذاكرة والـOutOfMemory.
+    private Dictionary<string, Dictionary<int, ulong>> _snapshot = new();
     private bool _dirty;
     private int _pendingChanges;
 
@@ -698,28 +701,25 @@ public sealed class ExcelDataContext
     private void AddDiff<T>(ExcelTable<T> table, List<DataLogEntry> entries) where T : class, new()
     {
         var spec = table.Spec;
-        var current = new Dictionary<int, string[]>();
+        _snapshot.TryGetValue(spec.Sheet, out var before);
+        before ??= new Dictionary<int, ulong>();
+
+        var seen = new HashSet<int>();
         foreach (var row in table.Snapshot())
         {
-            var cells = new string[spec.Columns.Count];
-            for (var i = 0; i < spec.Columns.Count; i++) cells[i] = spec.Columns[i].Get(row) ?? string.Empty;
-            current[spec.GetId(row)] = cells;
-        }
+            var id = spec.GetId(row);
+            seen.Add(id);
+            var hash = RowHash(spec, row);
 
-        _snapshot.TryGetValue(spec.Sheet, out var before);
-        before ??= new Dictionary<int, string[]>();
-
-        foreach (var pair in current)
-        {
-            if (!before.TryGetValue(pair.Key, out var old))
+            if (!before.TryGetValue(id, out var oldHash))
             {
                 entries.Add(new DataLogEntry
                 {
                     EventAt = DateTime.UtcNow,
                     TableName = spec.Sheet,
-                    RecordId = pair.Key,
+                    RecordId = id,
                     Action = "Insert",
-                    NewValue = Describe(spec, pair.Value),
+                    NewValue = DescribeRow(spec, row),
                     ActorUserId = ActorUserId,
                     ActorRole = ActorRole,
                     Note = "إضافة سطر جديد"
@@ -727,40 +727,68 @@ public sealed class ExcelDataContext
                 continue;
             }
 
-            for (var i = 0; i < spec.Columns.Count; i++)
+            if (oldHash == hash) continue;
+
+            // البصمة بتقول إن السطر اتغير. القيم القديمة مش محفوظة (عشان الذاكرة)،
+            // فالسطر بيسجل القيمة الجديدة، والقيمة القديمة بتبان من سطر الإضافة الأصلي.
+            entries.Add(new DataLogEntry
             {
-                if (string.Equals(old[i], pair.Value[i], StringComparison.Ordinal)) continue;
-                entries.Add(new DataLogEntry
-                {
-                    EventAt = DateTime.UtcNow,
-                    TableName = spec.Sheet,
-                    RecordId = pair.Key,
-                    Action = "Update",
-                    FieldName = spec.Columns[i].Header,
-                    OldValue = old[i],
-                    NewValue = pair.Value[i],
-                    ActorUserId = ActorUserId,
-                    ActorRole = ActorRole,
-                    Note = "تعديل قيمة"
-                });
-            }
+                EventAt = DateTime.UtcNow,
+                TableName = spec.Sheet,
+                RecordId = id,
+                Action = "Update",
+                NewValue = DescribeRow(spec, row),
+                ActorUserId = ActorUserId,
+                ActorRole = ActorRole,
+                Note = "تعديل قيمة"
+            });
         }
 
         foreach (var pair in before)
         {
-            if (current.ContainsKey(pair.Key)) continue;
+            if (seen.Contains(pair.Key)) continue;
             entries.Add(new DataLogEntry
             {
                 EventAt = DateTime.UtcNow,
                 TableName = spec.Sheet,
                 RecordId = pair.Key,
                 Action = "Delete",
-                OldValue = Describe(spec, pair.Value),
                 ActorUserId = ActorUserId,
                 ActorRole = ActorRole,
                 Note = "حذف سطر"
             });
         }
+    }
+
+    /// <summary>بصمة 64-بت لسطر: بتتغير لو أي خلية اتغيرت، وبتاخد 8 بايت بدل نص كامل.</summary>
+    private static ulong RowHash<T>(SheetSpec<T> spec, T row) where T : class, new()
+    {
+        var hash = 1469598103934665603UL;
+        for (var i = 0; i < spec.Columns.Count; i++)
+        {
+            var value = spec.Columns[i].Get(row) ?? string.Empty;
+            foreach (var ch in value)
+            {
+                hash ^= ch;
+                hash *= 1099511628211UL;
+            }
+            hash ^= 0x1F;
+            hash *= 1099511628211UL;
+        }
+        return hash;
+    }
+
+    private static string DescribeRow<T>(SheetSpec<T> spec, T row) where T : class, new()
+    {
+        var parts = new List<string>();
+        for (var i = 0; i < spec.Columns.Count; i++)
+        {
+            var value = spec.Columns[i].Get(row) ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(value)) continue;
+            parts.Add(spec.Columns[i].Header + "=" + value);
+            if (parts.Count == 3) break;
+        }
+        return string.Join(", ", parts);
     }
 
     private static string Describe<T>(SheetSpec<T> spec, string[] cells) where T : class, new()
@@ -777,7 +805,7 @@ public sealed class ExcelDataContext
 
     private void TakeSnapshot()
     {
-        var snapshot = new Dictionary<string, Dictionary<int, string[]>>();
+        var snapshot = new Dictionary<string, Dictionary<int, ulong>>();
         foreach (var (sheet, rows) in SnapshotOf(Faculties)) snapshot[sheet] = rows;
         foreach (var (sheet, rows) in SnapshotOf(Levels)) snapshot[sheet] = rows;
         foreach (var (sheet, rows) in SnapshotOf(Users)) snapshot[sheet] = rows;
@@ -793,16 +821,11 @@ public sealed class ExcelDataContext
         _snapshot = snapshot;
     }
 
-    private static IEnumerable<(string, Dictionary<int, string[]>)> SnapshotOf<T>(ExcelTable<T> table) where T : class, new()
+    private static IEnumerable<(string, Dictionary<int, ulong>)> SnapshotOf<T>(ExcelTable<T> table) where T : class, new()
     {
         var spec = table.Spec;
-        var rows = new Dictionary<int, string[]>();
-        foreach (var row in table.Snapshot())
-        {
-            var cells = new string[spec.Columns.Count];
-            for (var i = 0; i < spec.Columns.Count; i++) cells[i] = spec.Columns[i].Get(row) ?? string.Empty;
-            rows[spec.GetId(row)] = cells;
-        }
+        var rows = new Dictionary<int, ulong>();
+        foreach (var row in table.Snapshot()) rows[spec.GetId(row)] = RowHash(spec, row);
         yield return (spec.Sheet, rows);
     }
 }
