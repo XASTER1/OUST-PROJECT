@@ -118,7 +118,10 @@ app.Use(async (context, next) =>
     headers["Permissions-Policy"] = "geolocation=(), microphone=(), camera=()";
     headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'";
     headers["Cross-Origin-Resource-Policy"] = "same-site";
-    if (context.Request.IsHttps) headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains";
+    // الخدمة ورا بروكسي Railway، فالطلب بيوصل HTTP والـscheme الأصلي في X-Forwarded-Proto.
+    var forwardedProto = context.Request.Headers["X-Forwarded-Proto"].ToString();
+    if (context.Request.IsHttps || string.Equals(forwardedProto, "https", StringComparison.OrdinalIgnoreCase))
+        headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains";
     await next();
 });
 
