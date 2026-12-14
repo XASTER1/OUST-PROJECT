@@ -15,6 +15,8 @@ public static class Mappers
         Role = user.Role.ToString(),
         FacultyId = user.FacultyId,
         FacultyName = user.Faculty?.NameAr ?? string.Empty,
+        FacultyNameEn = user.Faculty?.NameEn ?? string.Empty,
+        Language = string.IsNullOrWhiteSpace(user.Language) ? "ar" : user.Language,
         LevelId = user.LevelId,
         LevelName = user.Level?.NameAr ?? string.Empty,
         MustChangePassword = user.MustChangePassword,

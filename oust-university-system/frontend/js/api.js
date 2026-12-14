@@ -794,6 +794,10 @@
       });
     },
 
+    setLanguage: function (language) {
+      if (this.mode !== 'api') return Promise.resolve({ ok: true, language: language });
+      return request('/api/auth/language', { method: 'POST', body: { language: language } });
+    },
     logout: function () {
       token = null; currentUser = null;
       try { localStorage.removeItem(TOKEN_KEY); } catch (e) { /* ignore */ }

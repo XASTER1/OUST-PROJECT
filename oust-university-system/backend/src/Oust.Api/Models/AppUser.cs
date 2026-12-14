@@ -22,6 +22,9 @@ public class AppUser
     /// <summary>لازم يغيّر كلمة المرور عند أول دخول (باسورد الفرقة الموحّد).</summary>
     public bool MustChangePassword { get; set; }
 
+    /// <summary>لغة الواجهة المفضّلة للمستخدم: ar أو en.</summary>
+    public string Language { get; set; } = "ar";
+
     /// <summary>الإيقاف بدل الحذف. الحذف النهائي متاح للإدارة فقط.</summary>
     public bool IsActive { get; set; } = true;
 
