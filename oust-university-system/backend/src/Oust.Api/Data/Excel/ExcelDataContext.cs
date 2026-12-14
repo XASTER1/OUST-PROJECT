@@ -772,6 +772,10 @@ public sealed class ExcelDataContext
         AddDiff(ChatRooms, entries);
         AddDiff(ChatMessages, entries);
         AddDiff(Attendance, entries);
+        // الامتحانات: أي إضافة أو تعديل أو حذف بيتسجل باسم صاحبه ووقته،
+        // عشان لو امتحان اختفى يبقى فيه أثر يبان مين شاله.
+        AddDiff(Exams, entries);
+        AddDiff(Rooms, entries);
         return entries;
     }
 
@@ -895,6 +899,8 @@ public sealed class ExcelDataContext
         foreach (var (sheet, rows) in SnapshotOf(ChatRooms)) snapshot[sheet] = rows;
         foreach (var (sheet, rows) in SnapshotOf(ChatMessages)) snapshot[sheet] = rows;
         foreach (var (sheet, rows) in SnapshotOf(Attendance)) snapshot[sheet] = rows;
+        foreach (var (sheet, rows) in SnapshotOf(Exams)) snapshot[sheet] = rows;
+        foreach (var (sheet, rows) in SnapshotOf(Rooms)) snapshot[sheet] = rows;
         _snapshot = snapshot;
     }
 
