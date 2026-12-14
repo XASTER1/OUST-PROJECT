@@ -79,6 +79,7 @@ public class AiController : ControllerBase
             StudentName = user.FullName,
             LevelNumber = user.Level?.Number ?? 1,
             FacultyName = user.Faculty?.NameAr ?? string.Empty,
+            FacultyCode = user.Faculty?.Code ?? string.Empty,
             MaxCreditHours = _configuration.GetValue("Academy:MaxCreditHours", 18)
         };
 
