@@ -42,6 +42,7 @@ public class AdminController : ControllerBase
         Students = await _db.Users.CountAsync(u => u.Role == UserRole.Student),
         Staff = await _db.Users.CountAsync(u => u.Role == UserRole.Doctor || u.Role == UserRole.Ta),
         Courses = await _db.Courses.CountAsync(),
+        CoursesWithEnrollments = await _db.Enrollments.Select(e => e.CourseId).Distinct().CountAsync(),
         Sections = await _db.Sections.CountAsync(),
         Enrollments = await _db.Enrollments.CountAsync(),
         Rooms = await _db.ChatRooms.CountAsync(),
