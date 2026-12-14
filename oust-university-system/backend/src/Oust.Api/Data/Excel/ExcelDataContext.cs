@@ -1,3 +1,5 @@
+using System.IO.Compression;
+using System.Xml.Linq;
 using ClosedXML.Excel;
 using Oust.Api.Models;
 
@@ -146,11 +148,59 @@ public sealed class ExcelDataContext
         if (dropped > 0) _logger.LogInformation("اتشال {Count} جدول Excel من الملف — البيانات نفسها زي ما هي", dropped);
     }
 
+    /// <summary>
+    /// إصلاح ذاتي: لو الملف فيه شيتين بنفس الاسم (حصل مرة بسبب حفظ الشيتات الزيادة)،
+    /// ClosedXML بيرفض يفتح الملف خالص والتطبيق مش بيقوم. بنعيد تسمية المكرر
+    /// بـ__dup قبل التحميل، والشيتات دي بتتشال عند أول حفظ (CaptureExtraSheets بتتجاهلها).
+    /// </summary>
+    private void RepairDuplicateSheetNames(string path)
+    {
+        try
+        {
+            using var zip = ZipFile.Open(path, ZipArchiveMode.Update);
+            var entry = zip.GetEntry("xl/workbook.xml");
+            if (entry == null) return;
+
+            string xml;
+            using (var reader = new StreamReader(entry.Open())) xml = reader.ReadToEnd();
+
+            XNamespace ns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+            var doc = XDocument.Parse(xml);
+            var sheets = doc.Root?.Element(ns + "sheets")?.Elements(ns + "sheet").ToList();
+            if (sheets == null || sheets.Count == 0) return;
+
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var renamed = 0;
+            foreach (var sheet in sheets)
+            {
+                var name = sheet.Attribute("name")?.Value ?? string.Empty;
+                if (seen.Add(name)) continue;
+                var index = 2;
+                var candidate = name + "__dup" + index;
+                while (!seen.Add(candidate)) { index++; candidate = name + "__dup" + index; }
+                sheet.SetAttributeValue("name", candidate);
+                renamed++;
+            }
+            if (renamed == 0) return;
+
+            entry.Delete();
+            var replacement = zip.CreateEntry("xl/workbook.xml");
+            using var writer = new StreamWriter(replacement.Open());
+            writer.Write(doc.ToString(System.Xml.Linq.SaveOptions.DisableFormatting));
+            _logger.LogWarning("الملف كان فيه {Count} شيت باسم مكرر — اتسمّوا __dup وهيتشالوا عند أول حفظ.", renamed);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "محاولة إصلاح أسماء الشيتات المكررة فشلت — هنحاول نفتح الملف زي ما هو.");
+        }
+    }
+
     private XLWorkbook OpenOrCreate(string path)
     {
         if (File.Exists(path))
         {
             _logger.LogInformation("تحميل قاعدة البيانات من {Path}", path);
+            RepairDuplicateSheetNames(path);
             var loaded = new XLWorkbook(path);
             DropTables(loaded);
             return loaded;
@@ -678,6 +728,8 @@ public sealed class ExcelDataContext
         foreach (var sheet in _workbook.Worksheets)
         {
             if (mapped.Contains(sheet.Name)) continue;
+            // شيتات الإصلاح الذاتي (__dup) بتتشال خلاص مع أول حفظ.
+            if (sheet.Name.IndexOf("__dup", StringComparison.OrdinalIgnoreCase) >= 0) continue;
             var used = sheet.RangeUsed();
             if (used == null)
             {
