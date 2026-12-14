@@ -504,6 +504,11 @@
     },
 
     recordAttendance: function (payload) {
+    recordAttendanceBulk: function (payload) {
+      return this.mode === 'api'
+        ? request('/api/attendance/bulk', { method: 'POST', body: payload })
+        : Promise.resolve({ ok: true, saved: (payload.items || []).length });
+    },
       var db = global.DemoData.get();
       var enrollment = null;
       db.enrollments.forEach(function (e) { if (e.id === Number(payload.enrollmentId)) enrollment = e; });
