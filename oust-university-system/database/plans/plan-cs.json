@@ -1,0 +1,658 @@
+{
+ "faculty": "CS",
+ "source": "OUST Academic Advising Handbook, Faculty of Computers & Artificial Intelligence, printed pp.42-45",
+ "programs": {
+  "General": {
+   "levels": {
+    "1": {
+     "1": [
+      {
+       "code": "MA121",
+       "name": "Discrete Mathematics",
+       "credits": 3,
+       "prereq": ""
+      },
+      {
+       "code": "CS112",
+       "name": "Structure Programming",
+       "credits": 3,
+       "prereq": ""
+      },
+      {
+       "code": "PHY112",
+       "name": "Physics",
+       "credits": 3,
+       "prereq": ""
+      },
+      {
+       "code": "HU113",
+       "name": "English Language",
+       "credits": 3,
+       "prereq": ""
+      },
+      {
+       "code": "CS111",
+       "name": "Introduction to Computer Science",
+       "credits": 2,
+       "prereq": ""
+      },
+      {
+       "code": "HU115",
+       "name": "Quality Management",
+       "credits": 1,
+       "prereq": ""
+      },
+      {
+       "code": "HU114",
+       "name": "General Culture (1)",
+       "credits": 2,
+       "prereq": ""
+      }
+     ],
+     "2": [
+      {
+       "code": "MA121",
+       "name": "Linear Algebra",
+       "credits": 3,
+       "prereq": "MA121"
+      },
+      {
+       "code": "CS121",
+       "name": "Object Oriented Programming",
+       "credits": 3,
+       "prereq": "CS112"
+      },
+      {
+       "code": "CS122",
+       "name": "Operating Systems",
+       "credits": 3,
+       "prereq": ""
+      },
+      {
+       "code": "HU122",
+       "name": "Professional Ethics and Legitimacy",
+       "credits": 2,
+       "prereq": ""
+      },
+      {
+       "code": "CS123",
+       "name": "System Analysis and Design",
+       "credits": 3,
+       "prereq": ""
+      },
+      {
+       "code": "HU123",
+       "name": "Societal Issues",
+       "credits": 1,
+       "prereq": ""
+      },
+      {
+       "code": "HU124",
+       "name": "General Culture (2)",
+       "credits": 2,
+       "prereq": "HU114"
+      }
+     ]
+    },
+    "2": {
+     "1": [
+      {
+       "code": "MA211",
+       "name": "Statistics and Probability",
+       "credits": 3,
+       "prereq": "MA121"
+      },
+      {
+       "code": "CS214",
+       "name": "Data Structures and Algorithms",
+       "credits": 3,
+       "prereq": "CS112"
+      },
+      {
+       "code": "CS211",
+       "name": "Computer Engineering (1)",
+       "credits": 3,
+       "prereq": "CS123"
+      },
+      {
+       "code": "CS212",
+       "name": "Computer Networks",
+       "credits": 3,
+       "prereq": ""
+      },
+      {
+       "code": "CS213",
+       "name": "Digital Logic Design",
+       "credits": 3,
+       "prereq": "MA121"
+      },
+      {
+       "code": "ELEC1",
+       "name": "University Elective (1)",
+       "credits": 2,
+       "prereq": ""
+      }
+     ],
+     "2": [
+      {
+       "code": "MA221",
+       "name": "Statistics Analysis",
+       "credits": 3,
+       "prereq": "MA211"
+      },
+      {
+       "code": "CS222",
+       "name": "Network Development",
+       "credits": 3,
+       "prereq": "CS212"
+      },
+      {
+       "code": "CE221",
+       "name": "Introduction to Cybersecurity",
+       "credits": 3,
+       "prereq": ""
+      },
+      {
+       "code": "FAC1",
+       "name": "Faculty Elective (1)",
+       "credits": 3,
+       "prereq": ""
+      },
+      {
+       "code": "FAC2",
+       "name": "Faculty Elective (2)",
+       "credits": 3,
+       "prereq": ""
+      },
+      {
+       "code": "ELEC2",
+       "name": "University Elective (2)",
+       "credits": 2,
+       "prereq": ""
+      }
+     ]
+    }
+   }
+  },
+  "Artificial Intelligence": {
+   "levels": {
+    "3": {
+     "1": [
+      {
+       "code": "HU311",
+       "name": "Software Project Management",
+       "credits": 3,
+       "prereq": "CS211"
+      },
+      {
+       "code": "CS312",
+       "name": "Principles of Cloud Computing",
+       "credits": 3,
+       "prereq": "CS212"
+      },
+      {
+       "code": "AI311",
+       "name": "Introduction to Robotics",
+       "credits": 3,
+       "prereq": "AI221"
+      },
+      {
+       "code": "PROG1",
+       "name": "Program Elective (1)",
+       "credits": 3,
+       "prereq": ""
+      },
+      {
+       "code": "PROG2",
+       "name": "Program Elective (2)",
+       "credits": 3,
+       "prereq": ""
+      },
+      {
+       "code": "FAC3",
+       "name": "Faculty Elective (3)",
+       "credits": 3,
+       "prereq": ""
+      }
+     ],
+     "2": [
+      {
+       "code": "CS321",
+       "name": "Image Processing",
+       "credits": 3,
+       "prereq": "MA121"
+      },
+      {
+       "code": "CS322",
+       "name": "Compiler Design and Theory",
+       "credits": 3,
+       "prereq": "CS122"
+      },
+      {
+       "code": "CS324",
+       "name": "Mobile Device Programming",
+       "credits": 3,
+       "prereq": "CS112"
+      },
+      {
+       "code": "CS323",
+       "name": "Machine Learning and Deep Learning",
+       "credits": 3,
+       "prereq": "CS212"
+      },
+      {
+       "code": "PROG3",
+       "name": "Program Elective (3)",
+       "credits": 3,
+       "prereq": "AI211"
+      },
+      {
+       "code": "FAC4",
+       "name": "Faculty Elective (4)",
+       "credits": 3,
+       "prereq": ""
+      }
+     ]
+    },
+    "4": {
+     "1": [
+      {
+       "code": "CE411",
+       "name": "Encryption and Network Security",
+       "credits": 3,
+       "prereq": "CE221"
+      },
+      {
+       "code": "CS411",
+       "name": "Embedded Systems and IoT",
+       "credits": 3,
+       "prereq": "CS212"
+      },
+      {
+       "code": "CE412",
+       "name": "Cloud Infrastructure and Services",
+       "credits": 3,
+       "prereq": "CS212"
+      },
+      {
+       "code": "CS412",
+       "name": "Graphics and Game Programming",
+       "credits": 3,
+       "prereq": "CS321"
+      },
+      {
+       "code": "AI411",
+       "name": "Graduation Project (1)",
+       "credits": 3,
+       "prereq": ""
+      },
+      {
+       "code": "PROG4",
+       "name": "Program Elective (4)",
+       "credits": 3,
+       "prereq": ""
+      }
+     ],
+     "2": [
+      {
+       "code": "CS421",
+       "name": "Natural Language Processing",
+       "credits": 3,
+       "prereq": "CS112"
+      },
+      {
+       "code": "AI421",
+       "name": "Big Data Analytics",
+       "credits": 3,
+       "prereq": "CS323"
+      },
+      {
+       "code": "AI422",
+       "name": "Advanced Artificial Intelligence",
+       "credits": 3,
+       "prereq": "AI221"
+      },
+      {
+       "code": "CS422",
+       "name": "Parallel Distributed Systems",
+       "credits": 3,
+       "prereq": "CS122"
+      },
+      {
+       "code": "AI427",
+       "name": "Graduation Project (2)",
+       "credits": 3,
+       "prereq": "AI411"
+      },
+      {
+       "code": "PROG5",
+       "name": "Program Elective (5)",
+       "credits": 3,
+       "prereq": ""
+      }
+     ]
+    }
+   }
+  },
+  "Cyber Security": {
+   "levels": {
+    "3": {
+     "1": [
+      {
+       "code": "HU311",
+       "name": "Software Project Management",
+       "credits": 3,
+       "prereq": "CS211"
+      },
+      {
+       "code": "CE311",
+       "name": "Introduction to Cybercrime",
+       "credits": 3,
+       "prereq": "CE221"
+      },
+      {
+       "code": "CE312",
+       "name": "IT Security",
+       "credits": 3,
+       "prereq": ""
+      },
+      {
+       "code": "PROG1",
+       "name": "Program Elective (1)",
+       "credits": 3,
+       "prereq": ""
+      },
+      {
+       "code": "PROG2",
+       "name": "Program Elective (2)",
+       "credits": 3,
+       "prereq": ""
+      },
+      {
+       "code": "FAC3",
+       "name": "Faculty Elective (3)",
+       "credits": 3,
+       "prereq": ""
+      }
+     ],
+     "2": [
+      {
+       "code": "CS324",
+       "name": "Mobile Device Programming",
+       "credits": 3,
+       "prereq": "CS112"
+      },
+      {
+       "code": "AI322",
+       "name": "Storing and Retrieving Information",
+       "credits": 3,
+       "prereq": "CS214"
+      },
+      {
+       "code": "CE321",
+       "name": "Security in Distributed Systems and Networks",
+       "credits": 3,
+       "prereq": "CS212"
+      },
+      {
+       "code": "CE322",
+       "name": "Basics of Digital Forensics",
+       "credits": 3,
+       "prereq": "CE311"
+      },
+      {
+       "code": "PROG3",
+       "name": "Program Elective (3)",
+       "credits": 3,
+       "prereq": ""
+      },
+      {
+       "code": "FAC4",
+       "name": "Faculty Elective (4)",
+       "credits": 3,
+       "prereq": ""
+      }
+     ]
+    },
+    "4": {
+     "1": [
+      {
+       "code": "CE411",
+       "name": "Encryption and Network Security",
+       "credits": 3,
+       "prereq": "CE221"
+      },
+      {
+       "code": "CS411",
+       "name": "Embedded Systems and IoT",
+       "credits": 3,
+       "prereq": "CS212"
+      },
+      {
+       "code": "MA411",
+       "name": "Number Theory",
+       "credits": 3,
+       "prereq": "MA121"
+      },
+      {
+       "code": "CE412",
+       "name": "Internet Security Technologies",
+       "credits": 3,
+       "prereq": "CE321"
+      },
+      {
+       "code": "CE413",
+       "name": "Graduation Project (1)",
+       "credits": 3,
+       "prereq": ""
+      },
+      {
+       "code": "PROG4",
+       "name": "Program Elective (4)",
+       "credits": 3,
+       "prereq": ""
+      }
+     ],
+     "2": [
+      {
+       "code": "CS421",
+       "name": "Information Security Management",
+       "credits": 3,
+       "prereq": "CE312"
+      },
+      {
+       "code": "CS422",
+       "name": "IT Infrastructure and Enterprise Needs",
+       "credits": 3,
+       "prereq": "CS223"
+      },
+      {
+       "code": "AI421",
+       "name": "Big Data Analytics",
+       "credits": 3,
+       "prereq": "AI221"
+      },
+      {
+       "code": "CE421",
+       "name": "Software Security",
+       "credits": 3,
+       "prereq": "CE412"
+      },
+      {
+       "code": "CE422",
+       "name": "Graduation Project (2)",
+       "credits": 3,
+       "prereq": "CE413"
+      },
+      {
+       "code": "PROG5",
+       "name": "Program Elective (5)",
+       "credits": 3,
+       "prereq": ""
+      }
+     ]
+    }
+   }
+  },
+  "Computer Science": {
+   "levels": {
+    "3": {
+     "1": [
+      {
+       "code": "HU311",
+       "name": "Software Project Management",
+       "credits": 3,
+       "prereq": "CS211"
+      },
+      {
+       "code": "AI311",
+       "name": "Advanced Algorithms",
+       "credits": 3,
+       "prereq": "CS214"
+      },
+      {
+       "code": "CS312",
+       "name": "System Programming",
+       "credits": 3,
+       "prereq": "CS122"
+      },
+      {
+       "code": "PROG1",
+       "name": "Program Elective (1)",
+       "credits": 3,
+       "prereq": ""
+      },
+      {
+       "code": "PROG2",
+       "name": "Program Elective (2)",
+       "credits": 3,
+       "prereq": ""
+      },
+      {
+       "code": "FAC3",
+       "name": "Faculty Elective (3)",
+       "credits": 3,
+       "prereq": ""
+      }
+     ],
+     "2": [
+      {
+       "code": "CS321",
+       "name": "Image Processing",
+       "credits": 3,
+       "prereq": "MA121"
+      },
+      {
+       "code": "CS322",
+       "name": "Compiler Design and Theory",
+       "credits": 3,
+       "prereq": "CS122"
+      },
+      {
+       "code": "CS323",
+       "name": "Machine Learning and Deep Learning",
+       "credits": 3,
+       "prereq": "AI221"
+      },
+      {
+       "code": "CS324",
+       "name": "Mobile Device Programming",
+       "credits": 3,
+       "prereq": "CS112"
+      },
+      {
+       "code": "PROG3",
+       "name": "Program Elective (3)",
+       "credits": 3,
+       "prereq": ""
+      },
+      {
+       "code": "FAC4",
+       "name": "Faculty Elective (4)",
+       "credits": 3,
+       "prereq": ""
+      }
+     ]
+    },
+    "4": {
+     "1": [
+      {
+       "code": "MA411",
+       "name": "Number Theory",
+       "credits": 3,
+       "prereq": "MA121"
+      },
+      {
+       "code": "AI411",
+       "name": "Intelligent Systems",
+       "credits": 3,
+       "prereq": "CS323"
+      },
+      {
+       "code": "CS411",
+       "name": "Computer Graphics",
+       "credits": 3,
+       "prereq": "CS112"
+      },
+      {
+       "code": "CS412",
+       "name": "Data Science Methodology",
+       "credits": 3,
+       "prereq": "MA121"
+      },
+      {
+       "code": "CS413",
+       "name": "Graduation Project (1)",
+       "credits": 3,
+       "prereq": ""
+      },
+      {
+       "code": "PROG4",
+       "name": "Program Elective (4)",
+       "credits": 3,
+       "prereq": ""
+      }
+     ],
+     "2": [
+      {
+       "code": "CS421",
+       "name": "Web Programming",
+       "credits": 3,
+       "prereq": "CS112"
+      },
+      {
+       "code": "CE421",
+       "name": "Advanced Computer Networks",
+       "credits": 3,
+       "prereq": "CS212"
+      },
+      {
+       "code": "CE422",
+       "name": "Secure Software Development",
+       "credits": 3,
+       "prereq": "CE221"
+      },
+      {
+       "code": "AI421",
+       "name": "Distributed Systems and Cloud Computing",
+       "credits": 3,
+       "prereq": "CS212"
+      },
+      {
+       "code": "CS422",
+       "name": "Graduation Project (2)",
+       "credits": 3,
+       "prereq": "CS413"
+      },
+      {
+       "code": "PROG5",
+       "name": "Program Elective (5)",
+       "credits": 3,
+       "prereq": ""
+      }
+     ]
+    }
+   }
+  }
+ }
+}
