@@ -581,7 +581,6 @@
       : secs.filter(function (s) { return String(courseFaculty[s.courseCode]) === defaultFaculty; });
     // كلية مفيهاش سكاشن للمستخدم: ما نكسرش الشاشة، نقولها ونخلي الخانة شغالة
     var emptyFaculty = !visible.length;
-    if (emptyFaculty) visible = secs;
 
     var activeId = state.params.sectionId || (visible[0] && visible[0].id) || '';
     if (!visible.some(function (s) { return String(s.id) === String(activeId); })) activeId = visible[0] && visible[0].id || '';
@@ -637,7 +636,7 @@
     if (emptyFaculty || !activeId) {
       root.querySelector('#roster-count').textContent = '0 طالب';
       root.querySelector('#roster-box').innerHTML = '<div class="card empty"><h3>لا توجد Sections في هذه الكلية</h3>' +
-        '<p class="small muted">اختار كلية تانية أو «كل الكليات».</p></div>';
+        '</div>';
       return;
     }
 
@@ -930,7 +929,7 @@
 
     root.innerHTML =
       '<div class="card"><div class="card-head"><h3>الامتحانات</h3>' +
-      '<span class="small muted">الكلية ثم الفرقة ثم الترم — والتحقق بيحصل وقت الإدخال</span></div>' +
+      '</div>' +
       '<div class="row" style="gap:.6rem;flex-wrap:wrap">' +
       '<select id="ex-fac" class="input">' + facs.map(function (f) { return '<option value="' + f.id + '">' + esc(f.nameAr) + '</option>'; }).join('') + '</select>' +
       '<select id="ex-level" class="input"></select>' +
@@ -1161,7 +1160,7 @@
           '</form>' +
         '</div>' +
         '<div class="card"><div class="card-head"><h3>المستشار بيشتغل إزاي؟</h3></div>' +
-          '<p class="small muted">المستشار بيقرأ مقررات فرقتك ومحاورها، ودرجاتك، وجدولك، وبعدها يبني إجابته. شغال من غير أي مفتاح خارجي؛ ولو الأدمن ضبط مفتاح مزوّد خارجي في الباك إند بيستخدمه تلقائيًا.</p>' +
+          '' +
           '<ul class="list small">' +
             '<li>شرح المواضيع من محاور المقرر</li>' +
             '<li>اقتراح مواد بمراعاة المتطلبات السابقة</li>' +
@@ -1265,7 +1264,7 @@
           '<div class="table-wrap"><table class="table"><thead><tr>' +
             '<th>المقرر</th><th>غياب المحاضرة</th><th>النسبة</th><th>غياب Section</th><th>النسبة</th><th>نسبة الحضور</th><th>نسبة الغياب</th><th>الحالة</th>' +
           '</tr></thead><tbody>' + (rows || '<tr><td colspan="8">لا توجد بيانات.</td></tr>') + '</tbody></table></div>' +
-          '<p class="small muted">الحضور بيتسجل من الدكتور (محاضرة) والمعيد (Section). الطالب بيشوف النسبة بس.</p>' +
+          '' +
         '</div>';
       return;
     }
@@ -1337,7 +1336,7 @@
           ? '<span class="badge badge-gold">' + nf(pending) + ' تغيير لسه ما اتحفظش</span>' +
             '<button class="btn btn-primary btn-sm" type="button" id="bulk-save">حفظ التغييرات</button>' +
             '<button class="btn btn-danger btn-sm" type="button" id="bulk-clear" title="يمسح كل العلامات اللي لسه ما اتحفظتش ويرجّع الكشف زي ما كان">مسح الكل</button>'
-          : '<span class="small muted">الزر الجماعي بيعلّم الكل، ولسه بيتحفظ لحد ما تدوس حفظ.</span>') +
+          : '') +
         '</div>';
 
       body.innerHTML = toolbar + '<div class="table-wrap"><table class="table"><thead><tr>' +
@@ -1432,7 +1431,7 @@
             (Api.isDemo() ? 'بيانات تجريبية محلية' : 'متصل بخادم ' + esc(Api.base)) + '</strong></div>' +
         '</div>' +
         '<div class="card"><div class="card-head"><h3>كلمة المرور</h3></div>' +
-          '<p class="small muted">كلمة المرور الموحّدة للفرقة معروفة لأكتر من طالب، فغيّرها لكلمة خاصة بيك.</p>' +
+          '' +
           '<button class="btn btn-primary" type="button" id="btn-change-pw">تغيير كلمة المرور</button>' +
         '</div>' +
       '</div>';
