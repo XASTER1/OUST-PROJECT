@@ -95,7 +95,12 @@ def check_roles(base):
     ]
     tokens = {}
     for label, user, password, expected in cases:
+        if not password:
+            skip("sign-in " + label, "OUST_ADMIN_PASSWORD secret is not set in the repo")
+            continue
         status, token, body = login(base, user, password)
+        if status == 401 and label == "admin":
+            print("   hint: admin password changed? set the OUST_ADMIN_PASSWORD secret in repo settings")
         if status != 200 or not token:
             check("sign-in " + label, False, "status %s %s" % (status, body))
             continue

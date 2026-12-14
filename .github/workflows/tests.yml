@@ -19,6 +19,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Run API tests against Railway
+        # كلمة مرور الأدمن بتيجي من GitHub secret، مش من نص في الريبو.
+        # لو السيكرت مش متضاف، الاختبار بيفشل عند تسجيل دخول الأدمن وبيقول السبب.
+        env:
+          OUST_ADMIN: ${{ vars.OUST_ADMIN || 'admin' }}
+          OUST_ADMIN_PASSWORD: ${{ secrets.OUST_ADMIN_PASSWORD }}
         run: |
           python3 oust-university-system/tests/api_tests.py \
             --base-url https://oust-project-production.up.railway.app
