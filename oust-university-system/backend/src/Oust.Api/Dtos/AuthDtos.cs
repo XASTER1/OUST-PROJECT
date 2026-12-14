@@ -27,6 +27,8 @@ public class UserDto
     public string Role { get; set; } = string.Empty;
     public int? FacultyId { get; set; }
     public string FacultyName { get; set; }
+    public string FacultyNameEn { get; set; } = string.Empty;
+    public string Language { get; set; } = "ar";
     public int? LevelId { get; set; }
     public string LevelName { get; set; }
     public bool MustChangePassword { get; set; }

@@ -124,6 +124,22 @@ public class AuthController : ControllerBase
         return Ok(Mappers.ToUserDto(user));
     }
 
+    /// <summary>لغة الواجهة المفضّلة — بتتحفظ مع المستخدم وتُرجع مع أي تسجيل دخول.</summary>
+    [Authorize]
+    [HttpPost("language")]
+    public async Task<IActionResult> SetLanguage([FromBody] LanguageRequest request)
+    {
+        var lang = (request?.Language ?? string.Empty).Trim().ToLowerInvariant();
+        if (lang != "ar" && lang != "en")
+            return BadRequest(new { message = "اللغة لازم تكون ar أو en." });
+        var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == User.GetUserId());
+        if (user == null) return Unauthorized();
+        user.Language = lang;
+        _db.Users.Update(user);
+        _db.SaveChanges();
+        return Ok(new { ok = true, language = lang });
+    }
+
     [Authorize]
     [HttpPost("change-password")]
     public async Task<IActionResult> ChangePassword([FromBody] ChangePasswordRequest request)
@@ -194,4 +210,9 @@ public class AuthController : ControllerBase
 
         return Ok(new { count = rows.Count, sessions = rows });
     }
+}
+
+public class LanguageRequest
+{
+    public string Language { get; set; } = "ar";
 }

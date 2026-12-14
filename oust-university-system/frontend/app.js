@@ -40,7 +40,7 @@
     if (!iso) return '';
     var d = new Date(iso);
     if (isNaN(d.getTime())) return String(iso).slice(0, 10);
-    return d.toLocaleDateString('ar-EG', { day: '2-digit', month: '2-digit', year: 'numeric' });
+    return d.toLocaleDateString(I18n.isEn() ? 'en-GB' : 'ar-EG', { day: '2-digit', month: '2-digit', year: 'numeric' });
   }
 
   function fmtAi(text) {
@@ -231,12 +231,14 @@
     // من حساب تاني اتفتح على نفس المتصفح.
     if (!state.user || state.user.id !== user.id) resetSessionState();
     state.user = user;
+    I18n.setLang(user.language || 'ar');
     document.getElementById('login-view').classList.add('hidden');
     document.getElementById('app-view').classList.remove('hidden');
     document.getElementById('user-name').textContent = user.fullName || user.username;
-    var meta = ROLE_LABEL[user.role] || user.role;
-    if (user.facultyName) meta += ' · ' + user.facultyName;
-    if (user.levelName) meta += ' · ' + user.levelName;
+    var meta = I18n.t(ROLE_LABEL[user.role] || user.role);
+    var facName = I18n.isEn() ? (user.facultyNameEn || user.facultyName) : user.facultyName;
+    if (facName) meta += ' · ' + facName;
+    if (user.levelName) meta += ' · ' + (I18n.isEn() ? 'Level ' + String(user.levelName).replace(/\D+/g, '') : user.levelName);
     document.getElementById('user-meta').textContent = meta;
     var roleBadge = document.getElementById('sidebar-role');
     roleBadge.className = 'badge ' + (ROLE_BADGE[user.role] || 'badge');
@@ -316,7 +318,7 @@
     var nav = document.getElementById('sidebar-nav');
     nav.innerHTML = (NAV[role] || []).map(function (item) {
       return '<button type="button" class="nav-item" data-view="' + item.id + '">' +
-        '<span class="nav-ico">' + icon(item.icon) + '</span><span>' + esc(item.label) + '</span></button>';
+        '<span class="nav-ico">' + icon(item.icon) + '</span><span>' + esc(I18n.t(item.label)) + '</span></button>';
     }).join('');
     nav.querySelectorAll('.nav-item').forEach(function (btn) {
       btn.addEventListener('click', function () {
@@ -362,8 +364,8 @@
     var titleKey = view;
     if (view === 'attendance' && state.user && state.user.role !== 'Student' && TITLES.attendanceStaff) titleKey = 'attendanceStaff';
     var meta = TITLES[titleKey] || ['—', ''];
-    document.getElementById('page-title').textContent = meta[0];
-    document.getElementById('page-subtitle').textContent = meta[1];
+    document.getElementById('page-title').textContent = I18n.t(meta[0]);
+    document.getElementById('page-subtitle').textContent = I18n.t(meta[1]);
     setActiveNav(view);
     var root = document.getElementById('view');
     root.innerHTML = '<div class="card"><div class="skeleton" style="width:40%"></div>' +
@@ -1452,23 +1454,44 @@
     var u = state.user;
     root.innerHTML =
       '<div class="grid-2">' +
-        '<div class="card"><div class="card-head"><h3>بياناتي</h3></div>' +
+        '<div class="card"><div class="card-head"><h3>' + I18n.t('بياناتي') + '</h3></div>' +
           '<dl class="kv">' +
-            '<dt>الاسم</dt><dd>' + esc(u.fullName) + '</dd>' +
-            '<dt>الكود</dt><dd class="mono">' + esc(u.code || u.username) + '</dd>' +
-            '<dt>الدور</dt><dd>' + esc(ROLE_LABEL[u.role] || u.role) + '</dd>' +
-            '<dt>الكلية</dt><dd>' + esc(u.facultyName || '—') + '</dd>' +
-            '<dt>الفرقة</dt><dd>' + esc(u.levelName || '—') + '</dd>' +
-            '<dt>البريد</dt><dd class="small">' + esc(u.email || '—') + '</dd>' +
+            '<dt>' + I18n.t('الاسم') + '</dt><dd>' + esc(u.fullName) + '</dd>' +
+            '<dt>' + I18n.t('الكود') + '</dt><dd class="mono">' + esc(u.code || u.username) + '</dd>' +
+            '<dt>' + I18n.t('الدور') + '</dt><dd>' + esc(I18n.t(ROLE_LABEL[u.role] || u.role)) + '</dd>' +
+            '<dt>' + I18n.t('الكلية') + '</dt><dd>' + esc((I18n.isEn() ? (u.facultyNameEn || u.facultyName) : u.facultyName) || '—') + '</dd>' +
+            '<dt>' + I18n.t('الفرقة') + '</dt><dd>' + esc(u.levelName || '—') + '</dd>' +
+            '<dt>' + I18n.t('البريد') + '</dt><dd class="small">' + esc(u.email || '—') + '</dd>' +
           '</dl>' +
-          '<div class="notice notice-info" style="margin-top:1rem">وضع التشغيل الحالي: <strong>' +
-            (Api.isDemo() ? 'بيانات تجريبية محلية' : 'متصل بخادم ' + esc(Api.base)) + '</strong></div>' +
+          '<div class="notice notice-info" style="margin-top:1rem">' + I18n.t('وضع التشغيل الحالي:') + ' <strong>' +
+            (Api.isDemo() ? I18n.t('بيانات تجريبية محلية') : I18n.t('متصل بخادم') + ' ' + esc(Api.base)) + '</strong></div>' +
         '</div>' +
-        '<div class="card"><div class="card-head"><h3>كلمة المرور</h3></div>' +
-          '<p class="small muted">كلمة المرور الموحّدة للفرقة معروفة لأكتر من طالب، فغيّرها لكلمة خاصة بيك.</p>' +
-          '<button class="btn btn-primary" type="button" id="btn-change-pw">تغيير كلمة المرور</button>' +
+        '<div class="card"><div class="card-head"><h3>' + I18n.t('لغة الواجهة') + '</h3></div>' +
+          '<p class="small muted">' + I18n.t('اللغة بتتحفظ مع حسابك، والواجهة بتتغيّر على طول.') + '</p>' +
+          '<div class="row" style="gap:.5rem">' +
+            '<button class="btn ' + (I18n.isEn() ? '' : 'btn-primary') + '" type="button" id="lang-ar">' + I18n.t('العربية') + '</button>' +
+            '<button class="btn ' + (I18n.isEn() ? 'btn-primary' : '') + '" type="button" id="lang-en">' + I18n.t('الإنجليزية') + '</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="card"><div class="card-head"><h3>' + I18n.t('كلمة المرور') + '</h3></div>' +
+          '<p class="small muted">' + I18n.t('كلمة المرور الموحّدة للفرقة معروفة لأكتر من طالب، فغيّرها لكلمة خاصة بيك.') + '</p>' +
+          '<button class="btn btn-primary" type="button" id="btn-change-pw">' + I18n.t('تغيير كلمة المرور') + '</button>' +
         '</div>' +
       '</div>';
+
+    function pickLang(code) {
+      Api.setLanguage(code).then(function () {
+        state.user.language = code;
+        I18n.setLang(code);
+        toast(I18n.t('تم تغيير اللغة'));
+        buildNav(state.user.role);
+        render();
+      }).catch(function (e) {
+        toast((e && e.message) || I18n.t('تعذّر تغيير اللغة'), 'error');
+      });
+    }
+    root.querySelector('#lang-ar').addEventListener('click', function () { pickLang('ar'); });
+    root.querySelector('#lang-en').addEventListener('click', function () { pickLang('en'); });
     root.querySelector('#btn-change-pw').addEventListener('click', function () { promptPasswordChange(false); });
   };
 
