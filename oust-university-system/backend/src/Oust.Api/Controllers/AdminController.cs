@@ -654,6 +654,25 @@ public class AdminController : ControllerBase
     /// توسيع الهيئة المعاونة والدكاترة وتوزيع السكاشن بقاعدة الخمسة أيام — عملية واحدة وحفظ واحد.
     /// </summary>
     /// <summary>تطبيق خطة جدول محسوبة برّه الخدمة — عملية واحدة وحفظ واحد.</summary>
+    /// <summary>حذف صف حضور اتسجل بالغلط (أدمن) — بيرجّع عدد الصفوف اللي اتشالت.</summary>
+    [HttpPost("attendance/remove")]
+    [Authorize(Roles = "Admin")]
+    public async Task<IActionResult> RemoveAttendance([FromBody] RemoveAttendanceRequest request)
+    {
+        if (request == null) return BadRequest(new { message = "طلب غير صالح." });
+        var rows = _db.Attendance.Where(a => a.StudentId == request.StudentId
+                                          && a.SectionId == request.SectionId
+                                          && a.Kind == request.Kind
+                                          && a.SessionDate.Date == request.Date.Date).ToList();
+        foreach (var row in rows) _db.Attendance.Remove(row);
+        if (rows.Count > 0)
+        {
+            await _db.SaveChangesAsync();
+            _db.Flush();
+        }
+        return Ok(new { removed = rows.Count });
+    }
+
     [HttpPost("timetable/apply")]
     [Authorize(Roles = "Admin")]
     public async Task<IActionResult> TimetableApplyEndpoint([FromBody] TimetableApply.Plan plan)
@@ -729,4 +748,12 @@ public class AdminController : ControllerBase
         capacity = SectionWaitingList.CapacityPerSection,
         waiting = _waitingList.Waiting(id)
     });
+}
+
+public class RemoveAttendanceRequest
+{
+    public int StudentId { get; set; }
+    public int SectionId { get; set; }
+    public string Kind { get; set; } = "Section";
+    public DateTime Date { get; set; } = DateTime.UtcNow;
 }
