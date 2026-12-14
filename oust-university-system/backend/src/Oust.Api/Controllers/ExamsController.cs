@@ -71,6 +71,20 @@ public class ExamsController : ControllerBase
         return Ok(new { exams = rows, count = rows.Count });
     }
 
+    /// <summary>قاعات النظام الفعلية (من جدول المحاضرات والسكاشن) — القاعة بتختار من القايمة دي بس.</summary>
+    [HttpGet("rooms")]
+    public IActionResult Rooms()
+    {
+        var rooms = _db.Sections.Select(s => s.Room)
+            .Concat(_db.Lectures.Select(l => l.Room))
+            .Where(r => r != null && r.Trim() != "")
+            .Select(r => r.Trim())
+            .Distinct()
+            .OrderBy(r => r)
+            .ToList();
+        return Ok(new { rooms, count = rooms.Count });
+    }
+
     /// <summary>إضافة امتحان — بيتحقق من تعارض الفرقة وتعارض القاعة قبل الحفظ.</summary>
     [HttpPost]
     [Authorize(Roles = "Admin")]
@@ -245,7 +259,8 @@ public class ExamsController : ControllerBase
             courseName = course?.NameAr ?? string.Empty,
             type = TypeLabel(e.Type),
             typeCode = e.Type.ToString(),
-            date = e.ExamDate.ToString("yyyy-MM-dd"),
+            date = e.ExamDate.ToString("dd/MM/yyyy"),
+            dateIso = e.ExamDate.ToString("yyyy-MM-dd"),
             startTime = e.StartTime,
             endTime = e.EndTime,
             room = e.Room,
@@ -276,9 +291,13 @@ public class ExamsController : ControllerBase
             return null;
         }
 
-        if (!DateTime.TryParse(input.Date, CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
+        // التاريخ بيتقبل بصيغة يوم/شهر/سنة (اللي الأدمن بيقراها) أو ISO.
+        var rawDate = (input.Date ?? string.Empty).Trim();
+        var parsedOk = DateTime.TryParseExact(rawDate, new[] { "dd/MM/yyyy", "d/M/yyyy", "dd-MM-yyyy", "yyyy-MM-dd" },
+            CultureInfo.InvariantCulture, DateTimeStyles.None, out var date);
+        if (!parsedOk && !DateTime.TryParse(rawDate, CultureInfo.InvariantCulture, DateTimeStyles.None, out date))
         {
-            error = "التاريخ غير صالح (المطلوب yyyy-MM-dd).";
+            error = "التاريخ غير صالح (المطلوب يوم/شهر/سنة، مثال 15/01/2027).";
             return null;
         }
 
@@ -300,6 +319,16 @@ public class ExamsController : ControllerBase
         if (course.FacultyId != input.FacultyId || course.LevelNumber != input.Level)
         {
             error = "المقرر مش تابع للكلية والفرقة المختارين.";
+            return null;
+        }
+
+        var roomName = (input.Room ?? string.Empty).Trim();
+        if (roomName.Length == 0) { error = "القاعة مطلوبة."; return null; }
+        var knownRooms = _db.Sections.Select(x => x.Room).Concat(_db.Lectures.Select(x => x.Room))
+            .Where(r => r != null).Select(r => r.Trim()).Distinct().ToList();
+        if (!knownRooms.Any(r => string.Equals(r, roomName, StringComparison.OrdinalIgnoreCase)))
+        {
+            error = "القاعة " + roomName + " مش موجودة في قاعات النظام.";
             return null;
         }
 
@@ -365,6 +394,7 @@ public class ExamDto
     public string type { get; set; } = string.Empty;
     public string typeCode { get; set; } = string.Empty;
     public string date { get; set; } = string.Empty;
+    public string dateIso { get; set; } = string.Empty;
     public string startTime { get; set; } = string.Empty;
     public string endTime { get; set; } = string.Empty;
     public string room { get; set; } = string.Empty;
