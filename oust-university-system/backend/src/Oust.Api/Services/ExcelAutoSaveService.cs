@@ -10,7 +10,9 @@ public sealed class ExcelAutoSaveService : BackgroundService
 {
     private readonly ExcelDataContext _db;
     private readonly ILogger<ExcelAutoSaveService> _logger;
-    private static readonly TimeSpan Interval = TimeSpan.FromSeconds(2);
+    // كل ما الفترة تقصر، كل ما الحفظ ياخد القفل أكتر ويوقف الطلبات اللي بتقرأ في نفس اللحظة.
+    // 10 ثواني: تغييرات المستخدم بتتحفظ بسرعة كفاية، والقفل بيتاخد أقل بـ5 مرات.
+    private static readonly TimeSpan Interval = TimeSpan.FromSeconds(10);
 
     public ExcelAutoSaveService(ExcelDataContext db, ILogger<ExcelAutoSaveService> logger)
     {
@@ -25,7 +27,10 @@ public sealed class ExcelAutoSaveService : BackgroundService
             try
             {
                 await Task.Delay(Interval, stoppingToken);
-                if (!_db.AutoSavePaused && _db.HasPendingChanges) _db.Flush();
+                if (_db.AutoSavePaused || !_db.HasPendingChanges) continue;
+                // الحفظ على خيط مستقل: كتابة 19 ميجا مش بتاكل خيط من thread pool الطلبات
+                await Task.Factory.StartNew(() => _db.Flush(), CancellationToken.None,
+                    TaskCreationOptions.LongRunning, TaskScheduler.Default);
             }
             catch (OperationCanceledException)
             {
