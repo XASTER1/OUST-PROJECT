@@ -729,7 +729,10 @@
     }
 
     if (!courses.length || !students.length) {
-      root.innerHTML = '<div class="card empty"><h3>لا توجد مواد أو طلبة متاحين لحسابك.</h3></div>';
+      var missing = [];
+      if (!courses.length) missing.push('مادة');
+      if (!students.length) missing.push('طالب');
+      root.innerHTML = '<div class="card empty"><h3>مفيش ' + missing.join(' ولا ') + ' متاح لحسابك دلوقتي.</h3></div>';
       return;
     }
 
@@ -742,8 +745,11 @@
             }).join('') +
           '</select></div>' +
         (isAdmin ? '<div class="field"><label for="warn-q">بحث بالكود أو الاسم</label>' +
-          '<input id="warn-q" class="input" value="' + esc(adminQuery) + '">' +
-          '<button class="btn btn-ghost btn-sm" type="button" id="warn-search" style="margin-top:.4rem">بحث</button></div>' : '') +
+          '<div class="search-bar">' +
+            '<input id="warn-q" class="input search-input" type="search" placeholder="كود الطالب أو اسمه" value="' + esc(adminQuery) + '">' +
+            '<button class="btn btn-primary" type="button" id="warn-search">بحث</button>' +
+            '<span class="badge badge-muted search-count">' + nf(students.length) + ' طالب</span>' +
+          '</div></div>' : '') +
         '<div class="field"><label for="warn-student">الطالب</label>' +
           '<select id="warn-student" class="input">' +
             students.map(function (s) {
@@ -807,15 +813,15 @@
     }).join('');
 
     root.innerHTML =
-      '<div class="card" style="margin-bottom:1rem"><div class="row" style="gap:.6rem;align-items:center">' +
-        '<input id="fee-q" class="input" style="max-width:280px" placeholder="كود الطالب أو اسمه" value="' + esc(q) + '">' +
-        '<select id="fee-status" class="input" style="max-width:200px">' +
+      '<div class="card" style="margin-bottom:1rem"><div class="search-bar">' +
+        '<input id="fee-q" class="input search-input" type="search" placeholder="كود الطالب أو اسمه" value="' + esc(q) + '">' +
+        '<select id="fee-status" class="input search-filter">' +
           '<option value="">كل الحالات</option>' +
           '<option value="Paid"' + (status === 'Paid' ? ' selected' : '') + '>مدفوع</option>' +
           '<option value="Unpaid"' + (status === 'Unpaid' ? ' selected' : '') + '>غير مدفوع</option>' +
         '</select>' +
-        '<button class="btn btn-primary btn-sm" type="button" id="fee-search">بحث</button>' +
-        '<div class="row-end"><span class="badge badge-muted">' + nf(data.total) + ' طالب</span></div>' +
+        '<button class="btn btn-primary" type="button" id="fee-search">بحث</button>' +
+        '<span class="badge badge-muted search-count">' + nf(data.total) + ' طالب</span>' +
       '</div></div>' +
       '<div class="card"><div class="table-wrap"><table class="table"><thead><tr>' +
         '<th>الكود</th><th>الطالب</th><th>الحالة</th><th></th></tr></thead><tbody>' + body +

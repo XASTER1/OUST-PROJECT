@@ -112,7 +112,7 @@ code, .mono { font-family: var(--mono); font-size: .9em; }
 .field { display: grid; gap: .3rem; margin-bottom: .85rem; }
 .field > label { font-size: .86rem; font-weight: 600; color: var(--ink-soft); }
 input[type="text"], input[type="password"], input[type="number"], input[type="search"],
-input[type="email"], select, textarea {
+input[type="email"], select, textarea, .input {
   font: inherit; color: var(--ink); background: var(--surface);
   border: 1px solid var(--line-strong); border-radius: 10px; padding: .55rem .7rem;
   width: 100%; transition: border-color .15s, box-shadow .15s;
@@ -218,6 +218,19 @@ textarea { resize: vertical; min-height: 88px; }
 .icon-btn .menu-bar {
   display: block; width: 18px; height: 2px; margin: 3px auto;
   background: currentColor; border-radius: 1px;
+}
+
+.search-bar {
+  display: flex; align-items: center; gap: .6rem; flex-wrap: wrap;
+}
+.search-bar .search-input { flex: 1 1 240px; min-width: 0; height: 42px; }
+.search-bar .search-filter { flex: 0 0 auto; width: auto; height: 42px; }
+.search-bar .btn { height: 42px; display: inline-flex; align-items: center; padding: 0 1.1rem; }
+.search-bar .search-count { margin-inline-start: auto; }
+@media (max-width: 560px) {
+  .search-bar { gap: .5rem; }
+  .search-bar .search-input { flex: 1 1 100%; }
+  .search-bar .search-count { margin-inline-start: 0; }
 }
 
 .view:focus { outline: none; }
