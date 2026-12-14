@@ -174,23 +174,9 @@
   function setModeBadge(mode) {
     var badge = document.getElementById('mode-badge');
     var pill = document.getElementById('mode-pill');
-    var old = document.getElementById('api-retry');
-    if (old) old.remove();
     if (mode === 'api' && Api.offline) {
       badge.className = 'badge badge-amber';
-      badge.textContent = 'جارٍ الاتصال بالخادم…';
-      var retry = document.createElement('button');
-      retry.type = 'button';
-      retry.id = 'api-retry';
-      retry.className = 'link-btn';
-      retry.style.marginInlineStart = '.5rem';
-      retry.textContent = 'إعادة المحاولة';
-      retry.addEventListener('click', function () {
-        retry.disabled = true;
-        retry.textContent = 'بنجرب…';
-        Api.init().then(setModeBadge);
-      });
-      badge.parentElement.appendChild(retry);
+      badge.textContent = 'جارٍ التحميل…';
       if (pill) { pill.className = 'pill demo'; pill.textContent = 'اتصال'; }
       return;
     }
@@ -959,28 +945,25 @@
       '<div class="field"><label for="ex-date">التاريخ (يوم/شهر/سنة)</label><input id="ex-date" class="input" type="text" inputmode="numeric" placeholder="15/01/2027" style="width:9rem"></div>' +
       '<div class="field"><label for="ex-start">من</label><input id="ex-start" class="input" type="text" inputmode="numeric" value="09:00" style="width:5rem"></div>' +
       '<div class="field"><label for="ex-end">إلى</label><input id="ex-end" class="input" type="text" inputmode="numeric" value="11:00" style="width:5rem"></div>' +
-      '<div class="field"><label for="ex-room">القاعات (اختار أكتر من واحدة لو الفرقة أكبر من قاعة)</label>' +
-      '<select id="ex-room" class="input" multiple size="6" style="min-width:14rem"></select></div>' +
       '<button class="btn btn-primary" type="button" id="ex-add">إضافة</button></div>' +
+      '<div class="field" style="margin-top:.9rem;max-width:34rem">' +
+      '<label>القاعات <span id="ex-rooms-count" class="badge badge-muted">—</span></label>' +
+      '<div id="ex-rooms" class="room-picker"></div></div>' +
       '<p id="ex-msg" class="form-error" hidden></p></div>' +
 
       '<div class="card"><div class="card-head"><h3>الجدول المسجّل</h3><span id="ex-count" class="badge badge-muted"></span></div>' +
       '<div id="ex-list" class="muted">جارٍ التحميل…</div></div>';
 
-    var roomSel = root.querySelector('#ex-room');
-    var roomNote = document.createElement('div');
-    roomNote.className = 'small muted';
-    roomNote.style.marginTop = '.3rem';
-    roomSel.parentNode.appendChild(roomNote);
-
-    var roomCap = {};
-    var roomTotal = 0;
-    function roomsWord(n) { return n === 1 ? 'قاعة' : 'قاعات'; }
+    var roomList = root.querySelector('#ex-rooms');
+    var roomCountEl = root.querySelector('#ex-rooms-count');
 
     function pickedRooms() {
-      return Array.prototype.slice.call(roomSel.options).filter(function (o) { return o.selected; });
+      return Array.prototype.slice.call(roomList.querySelectorAll('input[type=checkbox]'))
+        .filter(function (c) { return c.checked; })
+        .map(function (c) { return c.value; });
     }
 
+<<<<<<< HEAD
     function paintRooms(list, filtered) {
       var keep = pickedRooms().map(function (o) { return o.value; });
       roomCap = {};
@@ -1004,6 +987,17 @@
         ? ' المختار: ' + nf(picked.length) + ' ' + roomsWord(picked.length) + '.'
         : ' لسه مختارش قاعة.';
       roomNote.textContent = head + tail;
+=======
+    function paintRooms(list) {
+      var keep = pickedRooms();
+      roomList.innerHTML = list.length ? list.map(function (r) {
+        return '<label class="room-row"><input type="checkbox" value="' + esc(r.name) + '"' +
+          (keep.indexOf(r.name) >= 0 ? ' checked' : '') + '>' +
+          '<span class="room-name">' + esc(r.name) + '</span>' +
+          '<span class="small muted">' + nf(r.capacity) + ' طالب</span></label>';
+      }).join('') : '<div class="small muted">لا توجد قاعة متاحة.</div>';
+      roomCountEl.textContent = 'القاعات المتاحة: ' + nf(list.length);
+>>>>>>> a33f669d6f9a934ee8abb9b0b2065a26c56d0852
     }
 
     async function refreshRooms() {
@@ -1069,8 +1063,6 @@
       });
     }
 
-    roomSel.addEventListener('change', function () { paintRoomNote(true); });
-
     ['#ex-date', '#ex-start', '#ex-end'].forEach(function (sel) {
       root.querySelector(sel).addEventListener('change', refreshRooms);
       root.querySelector(sel).addEventListener('blur', refreshRooms);
@@ -1094,7 +1086,7 @@
           date: root.querySelector('#ex-date').value,
           startTime: root.querySelector('#ex-start').value,
           endTime: root.querySelector('#ex-end').value,
-          rooms: pickedRooms().map(function (o) { return o.value; })
+          rooms: pickedRooms()
         });
         toast('تمت إضافة الامتحان');
         await loadList();
@@ -1514,23 +1506,6 @@
       });
     });
 
-    document.getElementById('btn-settings').addEventListener('click', function () {
-      var p = document.getElementById('settings-panel');
-      p.hidden = !p.hidden;
-    });
-
-    document.getElementById('btn-save-settings').addEventListener('click', function () {
-      Api.setConfig({
-        base: document.getElementById('api-base').value.trim() || 'https://oust-project-production.up.railway.app',
-        mode: document.getElementById('mode-select').value
-      });
-      document.getElementById('settings-panel').hidden = true;
-      Api.init().then(function (mode) {
-        setModeBadge(mode);
-        document.getElementById('demo-hint').hidden = mode === 'api';
-        toast(mode === 'api' ? 'متصل بالخادم.' : 'تم التحويل لوضع البيانات التجريبية.');
-      });
-    });
   }
 
   function wireShell() {
