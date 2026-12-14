@@ -211,11 +211,16 @@ public class DashboardController : ControllerBase
         var perLevel = levelCount == 0 ? studentCount : (int)Math.Round(studentCount / (double)levelCount);
         dashboard.Stats.Add(new StatDto { Label = "الطلاب", Value = studentCount, Foot = $"≈ {perLevel} طالب لكل فرقة" });
 
+        // رقم الكارت = المقررات اللي فيها تسجيل فعلي، مش كل اللي في الكتالوج.
+        // الكتالوج بيتعرض جنبه باسمه، والفرق بينهم (مقررات من غير تسجيل) بيبان كرقم لوحده
+        // عشان الرقمين ما يتلخبطوش.
+        var enrolledCourseCount = await _db.Enrollments.Select(e => e.CourseId).Distinct().CountAsync();
+        var catalogOnly = Math.Max(0, courseCount - enrolledCourseCount);
         dashboard.Stats.Add(new StatDto
         {
             Label = "المقررات",
-            Value = courseCount,
-            Foot = CourseCountFoot(courseCount, await _db.Courses.GroupBy(c => c.FacultyId).Select(g => g.Count()).ToListAsync())
+            Value = enrolledCourseCount,
+            Foot = $"فيها تسجيل · الكتالوج {courseCount}" + (catalogOnly > 0 ? $" · {catalogOnly} من غير تسجيل" : string.Empty)
         });
 
         dashboard.Stats.Add(new StatDto

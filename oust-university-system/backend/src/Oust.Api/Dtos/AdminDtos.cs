@@ -84,6 +84,8 @@ public class OverviewDto
     public int Students { get; set; }
     public int Staff { get; set; }
     public int Courses { get; set; }
+    /// <summary>عدد المقررات اللي فيها تسجيل فعلي — الرقم اللي بيتعرض كرأس مال للكارت.</summary>
+    public int CoursesWithEnrollments { get; set; }
     public int Sections { get; set; }
     public int Enrollments { get; set; }
     public int Rooms { get; set; }
