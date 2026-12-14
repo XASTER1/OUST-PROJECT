@@ -296,6 +296,13 @@ public sealed class ExcelDataContext
 
     // ------------------------------- ربط العلاقات -------------------------------
 
+    /// <summary>
+    /// إعادة بناء العلاقات في الذاكرة. لازم تتندى بعد أي تعديل بيغيّر مفاتيح ربط
+    /// (زي SectionId في التسجيلات)، وإلا الشاشات اللي بتقرأ من العلاقات (عدّاد طلبة
+    /// المحاضرة، كشوف السكاشن) تفضل شايفة التوزيع القديم لحد إعادة تشغيل الـAPI.
+    /// </summary>
+    public void RewireGraph() => WireGraph();
+
     private void WireGraph()
     {
         var faculties = Faculties.Items.ToDictionary(f => f.Id);
