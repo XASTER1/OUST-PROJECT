@@ -1008,7 +1008,9 @@
 
     var options = mine.map(function (s) {
       var kind = isDoctor ? 'محاضرة ' + nf(s.id) : 'سكشن ' + nf(s.id);
-      return '<option value="' + s.id + '">' + esc(s.courseCode) + ' — ' + kind + ' (' + esc(s.day) + ')</option>';
+      // الكود واسم المقرر مع بعض، زي باقي الشاشات.
+      var name = s.courseName ? ' — ' + s.courseName : '';
+      return '<option value="' + s.id + '">' + esc(s.courseCode + name) + ' — ' + kind + ' (' + esc(s.day) + ')</option>';
     }).join('');
 
     root.innerHTML =

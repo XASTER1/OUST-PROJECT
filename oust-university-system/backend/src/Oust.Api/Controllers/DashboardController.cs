@@ -157,12 +157,12 @@ public class DashboardController : ControllerBase
             Items = isDoctor
                 ? lectures.Take(5).Select(l => new CardItemDto
                 {
-                    Title = $"{l.Course?.Code} — محاضرة {l.Id}",
+                    Title = $"{l.Course?.Code} — {l.Course?.NameAr} · محاضرة {l.Id}",
                     Meta = $"{l.Day} {l.StartTime}-{l.EndTime} · {l.Room}"
                 }).ToList()
                 : sections.Take(5).Select(s => new CardItemDto
                 {
-                    Title = $"{s.Course?.Code} — سكشن {s.Id}",
+                    Title = $"{s.Course?.Code} — {s.Course?.NameAr} · سكشن {s.Id}",
                     Meta = $"{s.Day} {s.StartTime}-{s.EndTime} · {s.Room}"
                 }).ToList()
         });
