@@ -23,6 +23,7 @@ const CHROME = process.env.CHROME || 'google-chrome';
 const FE_DIR = path.resolve(__dirname, '..', 'frontend');
 const ARABIC = /[\u0600-\u06FF]/;
 
+const VIEWS_ONLY = (process.env.VIEWS || '').split(',').map(s => s.trim()).filter(Boolean);
 const ONLY = (process.env.ROLES || '').split(',').map(s => s.trim()).filter(Boolean);
 const ALL_ROLES = [
   { role: 'Student', user: process.env.STUDENT_USER || 'CS-1-0001', pass: process.env.STUDENT_PASS || 'Oust@2026',
@@ -77,12 +78,25 @@ function textOf(dom) {
   return withoutCode.replace(/<[^>]+>/g, '\n').split('\n').map(s => s.trim()).filter(Boolean);
 }
 
+function shot(view, token, role, budget) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'en-shot-'));
+  const file = '/downloads/en-' + role.toLowerCase() + '-' + view + '.png';
+  spawnSync(CHROME, [
+    '--headless=new', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage',
+    '--user-data-dir=' + dir, '--window-size=1400,1400', '--hide-scrollbars',
+    '--virtual-time-budget=' + (budget || 3500), '--screenshot=' + file,
+    'http://127.0.0.1:' + PORT + '/__en_gate.html?t=' + encodeURIComponent(token) + '&v=' + encodeURIComponent(view)
+  ], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
+  try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) { /* ignore */ }
+  return fs.existsSync(file) ? file : null;
+}
+
 function render(view, token, budget) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'en-gate-'));
   const out = spawnSync(CHROME, [
     '--headless=new', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage',
     '--user-data-dir=' + dir, '--window-size=1400,1100',
-    '--virtual-time-budget=' + (budget || 8000), '--dump-dom',
+    '--virtual-time-budget=' + (budget || 2500), '--dump-dom',
     'http://127.0.0.1:' + PORT + '/__en_gate.html?t=' + encodeURIComponent(token) + '&v=' + encodeURIComponent(view)
   ], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) { /* ignore */ }
@@ -106,7 +120,7 @@ const ROLES = ONLY.length ? ALL_ROLES.filter(r => ONLY.indexOf(r.role) >= 0) : A
       failures++;
       continue;
     }
-    for (const view of r.views) {
+    for (const view of r.views.filter(v => !VIEWS_ONLY.length || VIEWS_ONLY.indexOf(v) >= 0)) {
       checked++;
       const lines = textOf(render(view, token));
       const arabic = lines.filter(l => ARABIC.test(l));
@@ -116,6 +130,10 @@ const ROLES = ONLY.length ? ALL_ROLES.filter(r => ONLY.indexOf(r.role) >= 0) : A
         arabic.slice(0, 8).forEach(l => console.log('     | ' + l.slice(0, 100)));
       } else {
         console.log('ok   ' + r.role + ' / ' + view);
+      }
+      if (process.env.SHOTS === '1') {
+        const f = shot(view, token, r.role);
+        console.log('     shot: ' + (f || 'FAILED'));
       }
     }
   }
