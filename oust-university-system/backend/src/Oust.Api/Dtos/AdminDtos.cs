@@ -115,3 +115,15 @@ public class BackupRestoreRequest
 {
     public string File { get; set; } = string.Empty;
 }
+
+public class CourseContentItem
+{
+    public string Code { get; set; } = string.Empty;
+    public string? Name { get; set; }
+    public string? Description { get; set; }
+}
+
+public class CourseContentRequest
+{
+    public List<CourseContentItem> Items { get; set; } = new();
+}

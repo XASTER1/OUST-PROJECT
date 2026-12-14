@@ -380,6 +380,31 @@ public class AdminController : ControllerBase
         });
     }
 
+    /// <summary>تحديث اسم ووصف المقررات دفعة واحدة (بالإنجليزية) — مطابقة بالكود.</summary>
+    [HttpPost("courses/content")]
+    public async Task<IActionResult> UpdateCourseContent([FromBody] CourseContentRequest request)
+    {
+        if (request?.Items == null || request.Items.Count == 0)
+            return BadRequest(new { message = "مفيش مقررات في الطلب." });
+
+        var courses = await _db.Courses.ToListAsync();
+        var byCode = courses.ToDictionary(c => c.Code.Trim().ToUpperInvariant(), c => c);
+        var updated = new List<object>();
+        var missing = new List<string>();
+
+        foreach (var item in request.Items)
+        {
+            var key = (item.Code ?? string.Empty).Trim().ToUpperInvariant();
+            if (!byCode.TryGetValue(key, out var course)) { missing.Add(item.Code ?? "?"); continue; }
+            if (!string.IsNullOrWhiteSpace(item.Name)) course.NameAr = item.Name.Trim();
+            if (!string.IsNullOrWhiteSpace(item.Description)) course.Description = item.Description.Trim();
+            updated.Add(new { code = course.Code, name = course.NameAr });
+        }
+
+        await _db.SaveChangesAsync();
+        return Ok(new { updated = updated.Count, missing, courses = updated });
+    }
+
     [HttpPost("users/{id:int}/name")]
     public async Task<IActionResult> RenameUser(int id, [FromBody] RenameUserRequest request)
     {
