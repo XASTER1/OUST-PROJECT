@@ -412,7 +412,7 @@ public static class ExcelSeeder
             TableName = "All",
             RecordId = 0,
             Action = "Seed",
-            NewValue = $"تهيئة أولية: {db.Users.Count()} مستخدم، {db.Courses.Count()} مقرر، {db.Sections.Count()} سكشن، {db.Enrollments.Count()} تسجيل",
+            NewValue = $"تهيئة أولية: {db.Users.Count()} مستخدم، {db.Courses.Count()} مقرر، {db.Sections.Count()} Section، {db.Enrollments.Count()} تسجيل",
             ActorUserId = null,
             ActorRole = "System",
             Note = "تهيئة ملف البيانات"
@@ -422,7 +422,7 @@ public static class ExcelSeeder
         db.Flush();
 
         logger.LogInformation(
-            "تمت التهيئة: {Students} طالب، {Doctors} دكتور، {Tas} معيد، {Courses} مقرر، {Sections} سكشن، {Enrollments} تسجيل، {Grades} درجة.",
+            "تمت التهيئة: {Students} طالب، {Doctors} دكتور، {Tas} معيد، {Courses} مقرر، {Sections} Section، {Enrollments} تسجيل، {Grades} درجة.",
             students.Count, doctors.Count, assistants.Count, courses.Count, db.Sections.Count(), db.Enrollments.Count(), db.GradeEntries.Count());
     }
 

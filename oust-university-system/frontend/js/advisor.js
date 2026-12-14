@@ -292,9 +292,9 @@
     }
     var bullets = [];
     if (!secs.length) {
-      bullets.push('مفيش سكاشن مسجّلة عندك في الترم ده، فمفيش تعارضات.');
+      bullets.push('مفيش Sections مسجّلة عندك في الترم ده، فمفيش تعارضات.');
     } else if (!conflicts.length) {
-      bullets.push('جدولك سليم: ' + secs.length + ' سكشن من غير أي تعارض في المواعيد.');
+      bullets.push('جدولك سليم: ' + secs.length + ' Section من غير أي تعارض في المواعيد.');
       var byDay = {};
       secs.forEach(function (s) { (byDay[s.day] = byDay[s.day] || []).push(s); });
       Object.keys(byDay).forEach(function (d) {
@@ -306,7 +306,7 @@
         bullets.push('• ' + pair[0].courseCode + ' (' + pair[0].day + ' ' + pair[0].startTime + '-' + pair[0].endTime + ') يتعارض مع ' +
           pair[1].courseCode + ' (' + pair[1].day + ' ' + pair[1].startTime + '-' + pair[1].endTime + ')');
       });
-      bullets.push('الحل: غيّر سكشن واحد منهم — كل مقرر عنده سكشنين على الأقل، والتسجيل متاح من صفحة "الجدول".');
+      bullets.push('الحل: غيّر Section واحد منهم — كل مقرر عنده اتنين Sections على الأقل، والتسجيل متاح من صفحة "الجدول".');
     }
     return {
       intent: 'schedule',

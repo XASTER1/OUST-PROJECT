@@ -77,7 +77,7 @@ public static class DataValidation
             else if (db.Lectures.FirstOrDefault(l => l.Id == section.LectureId) == null) problem = "محاضرة غير موجودة";
             else if (db.Users.FirstOrDefault(u => u.Id == db.Lectures.First(l => l.Id == section.LectureId).DoctorId) == null) problem = "دكتور غير موجود";
             else if (db.Users.FirstOrDefault(u => u.Id == section.TaId) == null) problem = "معيد غير موجود";
-            else if (string.IsNullOrWhiteSpace(section.Day) || string.IsNullOrWhiteSpace(section.StartTime)) problem = "موعد السكشن ناقص";
+            else if (string.IsNullOrWhiteSpace(section.Day) || string.IsNullOrWhiteSpace(section.StartTime)) problem = "موعد Section ناقص";
 
             if (problem == null) continue;
             report.Issues.Add(new ValidationIssue("Sections", section.Id, section.Id.ToString(), problem));
@@ -88,7 +88,7 @@ public static class DataValidation
         {
             string problem = null;
             if (db.Users.FirstOrDefault(u => u.Id == enrollment.StudentId) == null) problem = "طالب غير موجود";
-            else if (db.Sections.FirstOrDefault(s => s.Id == enrollment.SectionId) == null) problem = "سكشن غير موجود";
+            else if (db.Sections.FirstOrDefault(s => s.Id == enrollment.SectionId) == null) problem = "Section غير موجود";
 
             if (problem == null) continue;
             report.Issues.Add(new ValidationIssue("Enrollments", enrollment.Id, enrollment.Id.ToString(), problem));

@@ -109,7 +109,7 @@ public static class Mappers
             Letter = result.Letter,
             Points = result.Points,
             DoctorName = section?.Lecture?.Doctor?.FullName ?? string.Empty,
-            SectionName = section == null ? string.Empty : $"{course.Code} — سكشن {section.Id}",
+            SectionName = section == null ? string.Empty : $"{course.Code} — Section {section.Id}",
             Day = section?.Day ?? string.Empty,
             StartTime = section?.StartTime ?? string.Empty,
             EndTime = section?.EndTime ?? string.Empty,
