@@ -22,13 +22,15 @@ public class AdminController : ControllerBase
     private readonly PasswordService _passwords;
     private readonly SessionDirectory _sessions;
     private readonly SectionWaitingList _waitingList;
+    private readonly ChatHistoryCache _chatCache;
 
-    public AdminController(ExcelDataContext db, PasswordService passwords, SessionDirectory sessions, SectionWaitingList waitingList)
+    public AdminController(ExcelDataContext db, PasswordService passwords, SessionDirectory sessions, SectionWaitingList waitingList, ChatHistoryCache chatCache)
     {
         _db = db;
         _passwords = passwords;
         _sessions = sessions;
         _waitingList = waitingList;
+        _chatCache = chatCache;
     }
 
     [HttpGet("overview")]
@@ -195,6 +197,22 @@ public class AdminController : ControllerBase
     /// الـId بيفضل زي ما هو، فالحضور والدرجات والتسجيلات كلها فاضلة على نفس السكشن.
     /// الشروط: مفيش قاعة محجوزة مرتين في نفس الوقت، ومفيش طالب عنده سكشنين أو سكشن ومحاضرة في نفس الوقت.
     /// </summary>
+    /// <summary>حذف رسالة شات واحدة — للإدارة فقط، وبيمسحها من الكاش كمان عشان تختفي فورًا.</summary>
+    [HttpDelete("chat/messages/{id:int}")]
+    public async Task<IActionResult> DeleteChatMessage(int id)
+    {
+        var message = await _db.ChatMessages.FirstOrDefaultAsync(m => m.Id == id);
+        if (message == null) return NotFound(new { message = "الرسالة غير موجودة." });
+
+        var roomId = message.RoomId;
+        var body = message.Body;
+        _db.ChatMessages.Remove(message);
+        await _db.SaveChangesAsync();
+        _chatCache.Invalidate(roomId);
+
+        return Ok(new { ok = true, deletedId = id, roomId, body });
+    }
+
     [HttpPost("sections/redistribute-days")]
     public async Task<IActionResult> RedistributeSectionDays()
     {
