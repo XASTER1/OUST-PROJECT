@@ -1366,7 +1366,7 @@
       state.advisor = [{
         who: 'bot',
         text: 'أهلاً ' + (user.fullName || '') + '\nأنا مستشارك الدراسي. اسألني عن أي موضوع في مقرراتك، أو خليني أقترح عليك مواد الترم الجاي، أو أراجع جدولك.',
-        suggestions: ['اشرحلي المكدس والطابور', 'اقترح مواد الترم الجاي', 'في تعارض في جدولي؟', 'إزاي أحسّن معدلي؟']
+        suggestions: ['اشرحلي Stack و Queue', 'اقترح مواد الترم الجاي', 'في تعارض في جدولي؟', 'إزاي أحسّن معدلي؟']
       }];
     }
 
@@ -1376,7 +1376,7 @@
           '<div class="advisor-body" id="ai-body"></div>' +
           '<div class="advisor-chips" id="ai-chips"></div>' +
           '<form class="advisor-form" id="ai-form">' +
-            '<input type="text" id="ai-input" placeholder="اكتب سؤالك… مثال: اشرحلي التطبيع في قواعد البيانات" autocomplete="off" maxlength="500">' +
+            '<input type="text" id="ai-input" placeholder="اكتب سؤالك… مثال: اشرحلي Normalization في قواعد البيانات" autocomplete="off" maxlength="500">' +
             '<button class="btn btn-primary" type="submit">إرسال</button>' +
           '</form>' +
         '</div>' +
