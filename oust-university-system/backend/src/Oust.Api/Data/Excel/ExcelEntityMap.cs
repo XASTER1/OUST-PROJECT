@@ -34,6 +34,8 @@ public static class ExcelEntityMap
         .Col("FacultyId", e => CellValues.Text(e.FacultyId), (e, v) => e.FacultyId = CellValues.IntOrNull(v))
         .Col("LevelId", e => CellValues.Text(e.LevelId), (e, v) => e.LevelId = CellValues.IntOrNull(v))
         .Col("MustChangePassword", e => CellValues.Text(e.MustChangePassword), (e, v) => e.MustChangePassword = CellValues.Bool(v))
+        .Col("Language", e => string.IsNullOrWhiteSpace(e.Language) ? "ar" : e.Language,
+            (e, v) => e.Language = string.IsNullOrWhiteSpace(v) ? "ar" : v)
         .Col("IsActive", e => CellValues.Text(e.IsActive), (e, v) => e.IsActive = CellValues.Bool(v))
         .Col("CreatedAt", e => CellValues.Text(e.CreatedAt), (e, v) => e.CreatedAt = CellValues.Date(v, DateTime.UtcNow))
         .Col("Gpa", e => CellValues.Text(e.Gpa), (e, v) => e.Gpa = CellValues.Double(v));

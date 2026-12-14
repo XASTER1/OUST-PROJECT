@@ -6,7 +6,7 @@
   <title>جامعة العبور للعلوم والتكنولوجيا | نظام إدارة الجامعة</title>
   <meta name="description" content="نظام إدارة جامعة العبور للعلوم والتكنولوجيا: طلاب، دكاترة، معيدين، وإدارة.">
   <link rel="icon" type="image/png" href="assets/favicon.png">
-  <link rel="stylesheet" href="style.css?v=20261214z">
+  <link rel="stylesheet" href="style.css?v=20261215a">
 </head>
 <body>
 
@@ -17,38 +17,38 @@
     <div class="login-card">
       <div class="login-brand">
         <img class="login-logo" src="assets/logo-oust.png" alt="Obour University for Science and Technology">
-        <h1>نظام إدارة الجامعة</h1>
-        <p>جامعة العبور للعلوم والتكنولوجيا — OUST</p>
+        <h1 data-i18n="نظام إدارة الجامعة">نظام إدارة الجامعة</h1>
+        <p data-i18n="جامعة العبور للعلوم والتكنولوجيا — OUST">جامعة العبور للعلوم والتكنولوجيا — OUST</p>
       </div>
 
       <form id="login-form" class="login-form" autocomplete="off" novalidate>
         <div class="field">
-          <label for="login-username">الرقم الجامعي / اسم المستخدم</label>
+          <label for="login-username" data-i18n="الرقم الجامعي / اسم المستخدم">الرقم الجامعي / اسم المستخدم</label>
           <input id="login-username" name="username" type="text" inputmode="text"
-                 placeholder="CS-1-0001 أو admin" required autocomplete="username">
+                 placeholder="CS-1-0001 أو admin" data-i18n="CS-1-0001 أو admin" required autocomplete="username">
         </div>
         <div class="field">
-          <label for="login-password">كلمة المرور</label>
+          <label for="login-password" data-i18n="كلمة المرور">كلمة المرور</label>
           <input id="login-password" name="password" type="password"
                  placeholder="••••••••" required autocomplete="current-password">
         </div>
         <p id="login-error" class="form-error" role="alert" hidden></p>
-        <button type="submit" class="btn btn-primary btn-block" id="login-submit">دخول</button>
+        <button type="submit" class="btn btn-primary btn-block" id="login-submit" data-i18n="دخول">دخول</button>
       </form>
 
       <div id="demo-hint" class="demo-hint" hidden>
-        <p class="demo-hint-title">حسابات للتجربة (وضع العرض بدون خادم)</p>
+        <p class="demo-hint-title" data-i18n="حسابات للتجربة (وضع العرض بدون خادم)">حسابات للتجربة (وضع العرض بدون خادم)</p>
         <ul>
-          <li><button type="button" class="chip-btn" data-fill="admin" data-pass="Oust@2026">أدمن — admin</button></li>
-          <li><button type="button" class="chip-btn" data-fill="DR-CS-01" data-pass="Oust@2026">دكتور — DR-CS-01</button></li>
-          <li><button type="button" class="chip-btn" data-fill="TA-CS-01" data-pass="Oust@2026">معيد — TA-CS-01</button></li>
-          <li><button type="button" class="chip-btn" data-fill="CS-1-0001" data-pass="Oust@2026">طالب — CS-1-0001</button></li>
+          <li><button type="button" class="chip-btn" data-fill="admin" data-pass="Oust@2026" data-i18n="أدمن — admin">أدمن — admin</button></li>
+          <li><button type="button" class="chip-btn" data-fill="DR-CS-01" data-pass="Oust@2026" data-i18n="دكتور — DR-CS-01">دكتور — DR-CS-01</button></li>
+          <li><button type="button" class="chip-btn" data-fill="TA-CS-01" data-pass="Oust@2026" data-i18n="معيد — TA-CS-01">معيد — TA-CS-01</button></li>
+          <li><button type="button" class="chip-btn" data-fill="CS-1-0001" data-pass="Oust@2026" data-i18n="طالب — CS-1-0001">طالب — CS-1-0001</button></li>
         </ul>
-        <p class="demo-hint-note">كل الحسابات (طلبة ومعيدين ودكاترة وأدمن) بتفتح بكلمة مرور واحدة: <code>Oust@2026</code> — للتجربة فقط، ولازم تتغيّر قبل أي استخدام حقيقي.</p>
+        <p class="demo-hint-note" data-i18n="كل الحسابات (طلبة ومعيدين ودكاترة وأدمن) بتفتح بكلمة مرور واحدة: {pass} — للتجربة فقط، ولازم تتغيّر قبل أي استخدام حقيقي.">كل الحسابات (طلبة ومعيدين ودكاترة وأدمن) بتفتح بكلمة مرور واحدة: <code>Oust@2026</code> — للتجربة فقط، ولازم تتغيّر قبل أي استخدام حقيقي.</p>
       </div>
 
       <div class="login-footer">
-        <span id="mode-badge" class="badge badge-muted">جارٍ التحميل…</span>
+        <span id="mode-badge" class="badge badge-muted" data-i18n="جارٍ التحميل…">جارٍ التحميل…</span>
       </div>
     </div>
   </section>
@@ -60,21 +60,21 @@
         <img src="assets/logo-oust-white.png" alt="OUST">
         <div class="sidebar-brand-text">
           <strong>OUST</strong>
-          <span>نظام إدارة الجامعة</span>
+          <span data-i18n="نظام إدارة الجامعة">نظام إدارة الجامعة</span>
         </div>
       </div>
-      <nav id="sidebar-nav" class="sidebar-nav" aria-label="التنقل الرئيسي"></nav>
+      <nav id="sidebar-nav" class="sidebar-nav" aria-label="التنقل الرئيسي" data-i18n-aria="التنقل الرئيسي"></nav>
       <div class="sidebar-foot">
         <span id="sidebar-role" class="badge badge-gold">—</span>
-        <small>جامعة العبور للعلوم والتكنولوجيا</small>
+        <small data-i18n="جامعة العبور للعلوم والتكنولوجيا">جامعة العبور للعلوم والتكنولوجيا</small>
       </div>
     </aside>
 
     <div class="main">
       <header class="topbar">
-        <button id="btn-menu" class="icon-btn" aria-label="القائمة" type="button">☰</button>
+        <button id="btn-menu" class="icon-btn" aria-label="القائمة" data-i18n-aria="القائمة" type="button">☰</button>
         <div class="topbar-title">
-          <h2 id="page-title">لوحة التحكم</h2>
+          <h2 id="page-title" data-i18n="لوحة التحكم">لوحة التحكم</h2>
           <p id="page-subtitle"></p>
         </div>
         <div class="topbar-user">
@@ -83,7 +83,7 @@
             <span id="user-name">—</span>
             <small id="user-meta">—</small>
           </div>
-          <button id="btn-logout" class="btn btn-ghost" type="button">خروج</button>
+          <button id="btn-logout" class="btn btn-ghost" type="button" data-i18n="خروج">خروج</button>
         </div>
       </header>
 
@@ -94,9 +94,10 @@
   <div id="modal-root" class="modal-root hidden"></div>
   <div id="toast-root" class="toast-root" aria-live="polite"></div>
 
+  <script src="js/i18n.js?v=20261215a"></script>
   <script src="js/demo-data.js?v=20261214d"></script>
   <script src="js/advisor.js?v=20261214d"></script>
-  <script src="js/api.js?v=20261214z"></script>
-  <script src="app.js?v=20261214z"></script>
+  <script src="js/api.js?v=20261215a"></script>
+  <script src="app.js?v=20261215a"></script>
 </body>
 </html>
