@@ -52,6 +52,10 @@ public class AuthController : ControllerBase
             });
         }
 
+        // الـIP: تأخير تدريجي بدل قفل — عشان شبكة كلية كاملة ما تتقفلش.
+        var ipDelay = _throttle.DelayForIp(ip);
+        if (ipDelay > TimeSpan.Zero) await Task.Delay(ipDelay);
+
         var user = await _db.Users.FirstOrDefaultAsync(u => u.Username == username);
 
         if (user == null)

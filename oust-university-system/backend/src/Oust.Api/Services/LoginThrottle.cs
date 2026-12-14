@@ -1,21 +1,21 @@
 namespace Oust.Api.Services;
 
 /// <summary>
-/// حد لمحاولات الدخول: عدد محاولات فاشلة لكل اسم مستخدم ولكل IP في نافذة زمنية،
-/// وبعدها قفل مؤقت بيتفك لوحده. كله في الذاكرة (عملية واحدة) لأن النظام بيشتغل نسخة واحدة،
-/// والقفل مش بيتخزن في الملف — يعني إعادة تشغيل الخدمة بتفك أي قفل، وده مقصود عشان محدش يتقفل للأبد.
+/// حد لمحاولات الدخول:
+/// - لكل اسم مستخدم: عدد محاولات فاشلة في نافذة زمنية ← قفل مؤقت. ده خط الحماية الحقيقي من التخمين.
+/// - لكل IP: مفيش قفل. بدلًا منه تأخير تدريجي بيزيد مع المحاولات الفاشلة، عشان حرم جامعي كامل
+///   بيدخل من نفس شبكة الكلية (NAT) ما يتقفلش بسبب حد واحد أو اتنين غلطوا في الباسورد.
+/// كل الأرقام بتتقرأ من الإعدادات (LoginThrottle:*)، والقيم الافتراضية هنا هي المطبّقة لو مش موجودة.
+/// كله في الذاكرة (نسخة واحدة)، فإعادة التشغيل بتفك أي قفل — وده مقصود.
 /// </summary>
 public sealed class LoginThrottle
 {
-    // 10 محاولات فاشلة للاسم الواحد في 15 دقيقة ← قفل دقيقتين.
-    // و100 محاولة فاشلة من نفس الـIP ← قفل 5 دقايق.
-    // الأرقام دي متظبطة عشان الحماية تفضل حقيقية من غير ما تقفل قاعة مناقشة كاملة:
-    // في المناقشة أكتر من شخص بيدخل من نفس شبكة الكلية في دقايق، وطبيعي حد يغلط في الباسورد.
-    private const int UserMaxFailures = 10;
-    private const int IpMaxFailures = 100;
-    private static readonly TimeSpan Window = TimeSpan.FromMinutes(15);
-    private static readonly TimeSpan UserLock = TimeSpan.FromMinutes(2);
-    private static readonly TimeSpan IpLock = TimeSpan.FromMinutes(5);
+    private readonly int _userMaxFailures;
+    private readonly int _ipSoftAfter;
+    private readonly int _ipStepMs;
+    private readonly int _ipMaxDelayMs;
+    private readonly TimeSpan _window;
+    private readonly TimeSpan _userLock;
 
     private sealed class Entry
     {
@@ -28,59 +28,74 @@ public sealed class LoginThrottle
     private readonly Dictionary<string, Entry> _byUser = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, Entry> _byIp = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>هل الحساب أو الـIP مقفول دلوقتي؟ بيرجّع المدة الباقية لو مقفول.</summary>
+    public LoginThrottle(IConfiguration config)
+    {
+        var section = config.GetSection("LoginThrottle");
+        _userMaxFailures = section.GetValue("UserMaxFailures", 10);
+        _ipSoftAfter = section.GetValue("IpSoftDelayAfterFailures", 50);
+        _ipStepMs = section.GetValue("IpDelayStepMs", 25);
+        _ipMaxDelayMs = section.GetValue("IpMaxDelayMs", 2000);
+        _window = TimeSpan.FromMinutes(section.GetValue("WindowMinutes", 15));
+        _userLock = TimeSpan.FromMinutes(section.GetValue("UserLockMinutes", 2));
+    }
+
+    /// <summary>هل الاسم مقفول دلوقتي؟ (الـIP مش بيتقفل خالص)</summary>
     public TimeSpan? RemainingLock(string username, string? ip)
     {
         lock (_gate)
         {
-            var now = DateTime.UtcNow;
-            var worst = TimeSpan.Zero;
-
-            if (username.Length > 0 && _byUser.TryGetValue(username, out var u) && u.LockedUntilUtc > now)
-                worst = u.LockedUntilUtc - now;
-
-            if (!string.IsNullOrEmpty(ip) && _byIp.TryGetValue(ip, out var e) && e.LockedUntilUtc > now)
-            {
-                var left = e.LockedUntilUtc - now;
-                if (left > worst) worst = left;
-            }
-
-            return worst > TimeSpan.Zero ? worst : null;
+            if (username.Length > 0 && _byUser.TryGetValue(username, out var u) && u.LockedUntilUtc > DateTime.UtcNow)
+                return u.LockedUntilUtc - DateTime.UtcNow;
+            return null;
         }
     }
 
-    /// <summary>تسجيل محاولة فاشلة، وبيبدأ القفل لما العدد يوصل للحد.</summary>
+    /// <summary>تأخير تدريجي للـIP: بيبدأ بعد عدد محاولات فاشلة، وبيزيد خطوة لكل محاولة، بسقف.</summary>
+    public TimeSpan DelayForIp(string? ip)
+    {
+        if (string.IsNullOrEmpty(ip)) return TimeSpan.Zero;
+        lock (_gate)
+        {
+            if (!_byIp.TryGetValue(ip!, out var e)) return TimeSpan.Zero;
+            if (DateTime.UtcNow - e.FirstFailureUtc > _window) return TimeSpan.Zero;
+            if (e.Failures <= _ipSoftAfter) return TimeSpan.Zero;
+            var ms = Math.Min(_ipMaxDelayMs, (e.Failures - _ipSoftAfter) * _ipStepMs);
+            return TimeSpan.FromMilliseconds(ms);
+        }
+    }
+
+    /// <summary>تسجيل محاولة فاشلة.</summary>
     public void RecordFailure(string username, string? ip)
     {
         lock (_gate)
         {
-            Bump(_byUser, username, UserMaxFailures, UserLock);
-            if (!string.IsNullOrEmpty(ip)) Bump(_byIp, ip!, IpMaxFailures, IpLock);
+            Bump(_byUser, username, _userMaxFailures, _userLock);
+            if (!string.IsNullOrEmpty(ip)) Bump(_byIp, ip!, int.MaxValue, TimeSpan.Zero);
         }
     }
 
-    /// <summary>دخول ناجح: بيتصفّر عدّاد الاسم (والـIP لو مش مقفول).</summary>
+    /// <summary>دخول ناجح: بيتصفّر عدّاد الاسم، وعدّاد الـIP بيتصفّر لو مش في نافذة فشل.</summary>
     public void RecordSuccess(string username, string? ip)
     {
         lock (_gate)
         {
             _byUser.Remove(username);
-            if (!string.IsNullOrEmpty(ip) && _byIp.TryGetValue(ip!, out var e) && e.LockedUntilUtc <= DateTime.UtcNow)
+            if (!string.IsNullOrEmpty(ip) && _byIp.TryGetValue(ip!, out var e) && DateTime.UtcNow - e.FirstFailureUtc > _window)
                 _byIp.Remove(ip!);
         }
     }
 
-    private static void Bump(Dictionary<string, Entry> map, string key, int max, TimeSpan lockFor)
+    private void Bump(Dictionary<string, Entry> map, string key, int max, TimeSpan lockFor)
     {
         var now = DateTime.UtcNow;
-        if (!map.TryGetValue(key, out var entry) || now - entry.FirstFailureUtc > Window)
+        if (!map.TryGetValue(key, out var entry) || now - entry.FirstFailureUtc > _window)
         {
             entry = new Entry { FirstFailureUtc = now };
             map[key] = entry;
         }
 
         entry.Failures++;
-        if (entry.Failures >= max)
+        if (max != int.MaxValue && entry.Failures >= max)
         {
             entry.LockedUntilUtc = now + lockFor;
             entry.Failures = 0;
