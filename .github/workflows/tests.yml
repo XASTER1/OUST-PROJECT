@@ -30,6 +30,11 @@ jobs:
           for f in app.js js/api.js js/advisor.js js/demo-data.js; do
             node --check "$f" && echo "OK $f"
           done
+      - name: every Api method app.js calls exists in api.js
+        run: |
+          set -euo pipefail
+          cd oust-university-system/frontend
+          node ../tests/frontend_api_surface.js .
       - name: index.html references the files that exist
         run: |
           set -euo pipefail
