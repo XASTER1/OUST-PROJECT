@@ -966,9 +966,9 @@
       var rows = (data.courses || []).map(function (c) {
         var cls = c.belowMinimum ? 'notice notice-danger' : '';
         return '<tr class="' + cls + '"><td>' + esc(c.code) + ' — ' + esc(c.nameAr) + '</td>' +
-          '<td class="num">' + nf(c.lectureAbsences) + ' / ' + nf(c.lectureSessions) + '</td>' +
+          '<td class="num"><span dir="ltr">' + nf(c.lectureAbsences) + ' / ' + nf(c.lectureSessions) + '</span></td>' +
           '<td class="num">' + c.lecturePercent + '%</td>' +
-          '<td class="num">' + nf(c.sectionAbsences) + ' / ' + nf(c.sectionSessions) + '</td>' +
+          '<td class="num"><span dir="ltr">' + nf(c.sectionAbsences) + ' / ' + nf(c.sectionSessions) + '</span></td>' +
           '<td class="num">' + c.sectionPercent + '%</td>' +
           '<td class="num"><strong>' + c.percent + '%</strong></td>' +
           '<td>' + (c.belowMinimum ? '<span class="badge badge-danger">تحت الحد</span>' : '<span class="badge badge-gold">تمام</span>') + '</td></tr>';
