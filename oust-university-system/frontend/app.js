@@ -104,6 +104,7 @@
 
   /* --------------------------- قائمة التنقل --------------------------- */
 
+  /* i18n:skip-start — القايمة دي مفاتيح، والترجمة بتحصل وقت الرسم في buildNav */
   var NAV = {
     Student: [
       { id: 'dashboard', label: 'لوحة التحكم', icon: 'home' },
@@ -160,6 +161,7 @@
     attendanceStaff: ['الحضور والغياب', 'سجّل حضور وغياب طلبة محاضراتك أو Sections'],
     profile: ['حسابي', 'بياناتك وكلمة المرور']
   };
+  /* i18n:skip-end */
 
   /* ------------------------------ الحالة ------------------------------ */
 
@@ -963,31 +965,6 @@
         .map(function (c) { return c.value; });
     }
 
-<<<<<<< HEAD
-    function paintRooms(list, filtered) {
-      var keep = pickedRooms().map(function (o) { return o.value; });
-      roomCap = {};
-      list.forEach(function (r) { roomCap[r.name] = r.capacity; });
-      roomSel.innerHTML = list.map(function (r) {
-        return '<option value="' + esc(r.name) + '">' + esc(r.name) + ' — ' + nf(r.capacity) + ' طالب</option>';
-      }).join('') || '<option value="">لا توجد قاعة متاحة</option>';
-      Array.prototype.slice.call(roomSel.options).forEach(function (o) {
-        if (keep.indexOf(o.value) >= 0) o.selected = true;
-      });
-      roomTotal = list.length;
-      paintRoomNote(filtered);
-    }
-
-    function paintRoomNote(filtered) {
-      var picked = pickedRooms();
-      var head = filtered
-        ? 'قاعات الكلية الفاضية في التاريخ والوقت المحددين (' + nf(roomTotal) + ').'
-        : 'كل قاعات الكلية (' + nf(roomTotal) + ') — الفلترة بالتاريخ والوقت تبدأ بعد ما تدخلهم.';
-      var tail = picked.length
-        ? ' المختار: ' + nf(picked.length) + ' ' + roomsWord(picked.length) + '.'
-        : ' لسه مختارش قاعة.';
-      roomNote.textContent = head + tail;
-=======
     function paintRooms(list) {
       var keep = pickedRooms();
       roomList.innerHTML = list.length ? list.map(function (r) {
@@ -997,7 +974,6 @@
           '<span class="small muted">' + nf(r.capacity) + ' طالب</span></label>';
       }).join('') : '<div class="small muted">لا توجد قاعة متاحة.</div>';
       roomCountEl.textContent = 'القاعات المتاحة: ' + nf(list.length);
->>>>>>> a33f669d6f9a934ee8abb9b0b2065a26c56d0852
     }
 
     async function refreshRooms() {
