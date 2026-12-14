@@ -653,6 +653,17 @@ public class AdminController : ControllerBase
     /// <summary>
     /// توسيع الهيئة المعاونة والدكاترة وتوزيع السكاشن بقاعدة الخمسة أيام — عملية واحدة وحفظ واحد.
     /// </summary>
+    /// <summary>تطبيق خطة جدول محسوبة برّه الخدمة — عملية واحدة وحفظ واحد.</summary>
+    [HttpPost("timetable/apply")]
+    [Authorize(Roles = "Admin")]
+    public async Task<IActionResult> TimetableApplyEndpoint([FromBody] TimetableApply.Plan plan)
+    {
+        var result = TimetableApply.Apply(_db, plan);
+        await _db.SaveChangesAsync();
+        _db.Flush();
+        return Ok(result);
+    }
+
     [HttpPost("staff/expand")]
     [Authorize(Roles = "Admin")]
     public async Task<IActionResult> ExpandStaff([FromQuery] bool apply = false,
