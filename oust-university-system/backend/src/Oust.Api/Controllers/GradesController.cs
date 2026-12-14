@@ -80,8 +80,9 @@ public class GradesController : ControllerBase
             
             .FirstOrDefaultAsync(e => e.Id == request.EnrollmentId);
 
+        // الصلاحية الأول: مينفعش حد يعرف وجود تسجيل من عدمه من غير ما يكون مسؤول عن السكشن
         if (enrollment == null || enrollment.Section == null)
-            return NotFound(new { message = "التسجيل غير موجود." });
+            return Forbid();
 
         var isAllowed = enrollment.Section?.Lecture?.DoctorId == userId || enrollment.Section.TaId == userId;
         if (!isAllowed) return Forbid();
@@ -145,8 +146,9 @@ public class GradesController : ControllerBase
             
             .FirstOrDefaultAsync(e => e.Id == request.EnrollmentId);
 
+        // الصلاحية الأول: مينفعش حد يعرف وجود تسجيل من عدمه من غير ما يكون مسؤول عن السكشن
         if (enrollment == null || enrollment.Section == null)
-            return NotFound(new { message = "التسجيل غير موجود." });
+            return Forbid();
 
         if (enrollment.Section?.Lecture?.DoctorId != userId && enrollment.Section.TaId != userId)
             return Forbid();

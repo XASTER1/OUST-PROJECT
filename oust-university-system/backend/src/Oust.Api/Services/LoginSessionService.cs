@@ -29,6 +29,15 @@ public sealed class LoginSessionService
         return session;
     }
 
+    /// <summary>هل الجلسة لسه مفتوحة؟ (توكن اتلغى بالخروج ما يبقاش شغال)</summary>
+    public bool IsActive(string jti)
+    {
+        var session = _db.LoginSessions.FirstOrDefault(s => s.TokenJti == jti);
+        if (session == null) return false;          // توكن مش مسجّل أصلًا
+        if (!session.IsActive) return false;        // اتقفل بالخروج
+        return session.ExpiresAt > DateTime.UtcNow;
+    }
+
     public bool Revoke(string jti)
     {
         var session = _db.LoginSessions.FirstOrDefault(s => s.TokenJti == jti && s.IsActive);

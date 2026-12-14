@@ -13,7 +13,7 @@ namespace Oust.Api.Controllers;
 /// </summary>
 [ApiController]
 [Route("api/reports")]
-[Authorize]
+[Authorize(Roles = "Admin,Doctor,Ta")]
 public class ReportsController : ControllerBase
 {
     private const string CurrentSemester = "خريف 2026";
