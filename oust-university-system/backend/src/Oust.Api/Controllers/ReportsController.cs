@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Oust.Api.Data.Excel;
 using Oust.Api.Models;
+using Oust.Api.Services;
 
 namespace Oust.Api.Controllers;
 
@@ -15,6 +16,7 @@ namespace Oust.Api.Controllers;
 [Authorize]
 public class ReportsController : ControllerBase
 {
+    private const string CurrentSemester = "خريف 2026";
     private readonly ExcelDataContext _db;
 
     public ReportsController(ExcelDataContext db) => _db = db;
@@ -72,6 +74,8 @@ public class ReportsController : ControllerBase
             case "gpa-distribution":
                 if (role != "Admin" && role != "Doctor") return Forbid();
                 var bands = new[] { (0.0, 2.0, "أقل من 2.00"), (2.0, 2.5, "2.00 – 2.49"), (2.5, 3.0, "2.50 – 2.99"), (3.0, 3.5, "3.00 – 3.49"), (3.5, 4.01, "3.50 – 4.00") };
+                // نفس مصدر المعدل اللي الطالب شايفه: محسوب من الدرجات.
+                var gpaIndex = GpaIndex.Build(_db, CurrentSemester);
                 return Ok(new
                 {
                     report = key,
@@ -79,7 +83,9 @@ public class ReportsController : ControllerBase
                     rows = bands.Select(b => new
                     {
                         band = b.Item3,
-                        students = _db.Users.Count(u => u.Role == UserRole.Student && u.Gpa >= b.Item1 && u.Gpa < b.Item2)
+                        students = _db.Users.Count(u => u.Role == UserRole.Student
+                            && (gpaIndex.TryGetValue(u.Id, out var gv) ? (double)gv : (double)u.Gpa) >= b.Item1
+                            && (gpaIndex.TryGetValue(u.Id, out var gv2) ? (double)gv2 : (double)u.Gpa) < b.Item2)
                     }).ToList()
                 });
 
