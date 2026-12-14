@@ -534,9 +534,36 @@
     },
 
     recordAttendanceBulk: function (payload) {
-      return this.mode === 'api'
-        ? request('/api/attendance/bulk', { method: 'POST', body: payload })
-        : Promise.resolve({ ok: true, saved: (payload.items || []).length });
+      var items = (payload.items || []);
+      var kind = String(payload.kind || '').toLowerCase() === 'lecture' ? 'Lecture' : 'Section';
+      var db = global.DemoData.get();
+      var saved = 0;
+      items.forEach(function (item) {
+        var enrollment = null;
+        db.enrollments.forEach(function (e) { if (e.id === Number(item.enrollmentId)) enrollment = e; });
+        if (!enrollment) return;
+        var sec = null;
+        db.sections.forEach(function (s) { if (s.id === enrollment.sectionId) sec = s; });
+        var date = item.sessionDate ? String(item.sessionDate).slice(0, 10) : new Date().toISOString().slice(0, 10);
+        var existing = null;
+        db.attendance.forEach(function (a) {
+          if (a.studentId === enrollment.studentId && a.sectionId === enrollment.sectionId &&
+              a.kind === kind && a.sessionDate === date) existing = a;
+        });
+        if (existing) {
+          existing.status = item.status || 'Absent';
+        } else {
+          db.attendance.push({
+            id: db.attendance.length + 1, studentId: enrollment.studentId,
+            sectionId: enrollment.sectionId, kind: kind,
+            refId: kind === 'Lecture' ? (sec ? sec.lectureId : null) : enrollment.sectionId,
+            sessionDate: date, status: item.status || 'Absent'
+          });
+        }
+        saved++;
+      });
+      global.DemoData.save(db);
+      return delay({ ok: true, saved: saved });
     },
 
     overview: function () {
@@ -853,6 +880,11 @@
       return this.mode === 'api'
         ? request('/api/attendance', { method: 'POST', body: payload })
         : Demo.recordAttendance(payload);
+    },
+    recordAttendanceBulk: function (payload) {
+      return this.mode === 'api'
+        ? request('/api/attendance/bulk', { method: 'POST', body: payload })
+        : Demo.recordAttendanceBulk(payload);
     },
     lecturesMine: function () {
       return this.mode === 'api' ? request('/api/lectures/mine') : Promise.resolve([]);
