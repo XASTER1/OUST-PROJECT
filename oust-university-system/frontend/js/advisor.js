@@ -405,13 +405,26 @@
     return (ar && text.indexOf(ar) >= 0) || (en && text.indexOf(en) >= 0);
   }
 
+  function words(text) {
+    var out = {};
+    normalize(text || '').split(/[\s\-&\/(),.]+/).forEach(function (w) {
+      if (!w) return;
+      if (w.length > 3 && w.charAt(w.length - 1) === 's') w = w.slice(0, -1);
+      out[w] = 1;
+    });
+    return out;
+  }
+  function subset(a, b) {
+    for (var k in a) if (!(k in b)) return false;
+    return true;
+  }
   function conceptForTopic(topic) {
-    var name = normalize(englishTopic(topic || ''));
-    if (!name) return null;
+    var name = words(englishTopic(topic || ''));
+    if (!Object.keys(name).length) return null;
     for (var i = 0; i < GLOSSARY.length; i++) {
-      var title = normalize(GLOSSARY[i].title);
-      if (!title) continue;
-      if (name === title || name.indexOf(title) >= 0 || title.indexOf(name) >= 0) return GLOSSARY[i];
+      var title = words(GLOSSARY[i].title);
+      if (!Object.keys(title).length) continue;
+      if (subset(name, title) || subset(title, name)) return GLOSSARY[i];
     }
     return null;
   }

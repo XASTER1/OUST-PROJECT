@@ -536,17 +536,30 @@ public class RuleBasedAdvisorService : IAiAdvisorService
         return reply;
     }
 
+    /// <summary>كلمات نص بعد التطبيع (من غير حروف صغيرة/كبيرة ولا ترقيم) — للمقارنة كلمة بكلمة مش كجزء من كلمة.</summary>
+    private static HashSet<string> Words(string text)
+    {
+        var set = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var raw in Normalize(text).Split(new[] { ' ', '-', '&', '/', '(', ')', ',', '.' }, StringSplitOptions.RemoveEmptyEntries))
+        {
+            var word = raw.Trim();
+            if (word.Length == 0) continue;
+            if (word.Length > 3 && word.EndsWith("s", StringComparison.Ordinal)) word = word[..^1];
+            set.Add(word);
+        }
+        return set;
+    }
+
     /// <summary>المفهوم اللي عنوانه هو نفس المحور (أو جواه) — عشان «بحوث التسويق» ما تتردّش بـMarketing Mix.</summary>
     private static Concept? ConceptForTopic(string topic)
     {
-        var name = Normalize(EnglishTopic(topic));
-        if (name.Length == 0) return null;
+        var name = Words(EnglishTopic(topic));
+        if (name.Count == 0) return null;
         foreach (var concept in Glossary)
         {
-            var title = Normalize(concept.Title);
-            if (title.Length == 0) continue;
-            if (name == title || name.Contains(title, StringComparison.Ordinal) || title.Contains(name, StringComparison.Ordinal))
-                return concept;
+            var title = Words(concept.Title);
+            if (title.Count == 0) continue;
+            if (name.SetEquals(title) || name.IsSubsetOf(title) || title.IsSubsetOf(name)) return concept;
         }
         return null;
     }
