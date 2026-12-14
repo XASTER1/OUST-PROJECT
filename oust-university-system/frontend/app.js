@@ -1134,7 +1134,7 @@
         (pending
           ? '<span class="badge badge-gold">' + nf(pending) + ' تغيير لسه ما اتحفظش</span>' +
             '<button class="btn btn-primary btn-sm" type="button" id="bulk-save">حفظ التغييرات</button>' +
-            '<button class="btn btn-ghost btn-sm" type="button" id="bulk-undo">تراجع</button>'
+            '<button class="btn btn-danger btn-sm" type="button" id="bulk-clear" title="يمسح كل العلامات اللي لسه ما اتحفظتش ويرجّع الكشف زي ما كان">مسح الكل</button>'
           : '<span class="small muted">الزر الجماعي بيعلّم الكل، ولسه بيتحفظ لحد ما تدوس حفظ.</span>') +
         '</div>';
 
@@ -1192,10 +1192,13 @@
         }
       });
 
-      var undoBtn = body.querySelector('#bulk-undo');
-      if (undoBtn) undoBtn.addEventListener('click', function () {
+      // «مسح الكل»: تصفير الكشف من غير أي كتابة في الداتا — بيمسح العلامات اللي
+      // لسه ما اتحفظتش بس، فالكشف يرجع زي ما كان بالظبط (بحضوره المحفوظ لو موجود).
+      var clearBtn = body.querySelector('#bulk-clear');
+      if (clearBtn) clearBtn.addEventListener('click', function () {
         staged = {};
         render(data);
+        toast('اتمسحت العلامات اللي لسه ما اتحفظتش. الكشف زي ما كان.');
       });
     }
 
