@@ -1055,11 +1055,22 @@
       return;
     }
 
+    // خريطة الكلية لكل مقرر: كل سطر في الخانة بيقول تابع لأنهي كلية.
+    var facultyOf = {};
+    try {
+      var facs = await Api.faculties();
+      var facName = {};
+      (facs || []).forEach(function (f) { facName[f.id] = label(f.nameAr, ''); });
+      (await Api.courses() || []).forEach(function (c) { facultyOf[c.code] = facName[c.facultyId] || ''; });
+    } catch (e) { /* لو القايمة مش متاحة، السطر بيفضل من غير كلية */ }
+
     var options = mine.map(function (s) {
-      var kind = isDoctor ? 'محاضرة ' + nf(s.id) : 'سكشن ' + nf(s.id);
-      // الكود واسم المقرر مع بعض، زي باقي الشاشات.
+      // المحاضرة للدكتور والسكشن للمعيد، وكل سطر بيقول يومه وساعته وتبع أنهي كلية.
+      var when = [s.day, s.startTime].filter(Boolean).join(' ');
+      var kind = (isDoctor ? 'محاضرة' : 'سكشن') + (when ? ' ' + when : '');
       var name = s.courseName ? ' — ' + s.courseName : '';
-      return '<option value="' + s.id + '">' + esc(s.courseCode + name) + ' — ' + kind + ' (' + esc(s.day) + ')</option>';
+      var fac = facultyOf[s.courseCode] ? ' · ' + facultyOf[s.courseCode] : '';
+      return '<option value="' + s.id + '">' + esc(s.courseCode + name + fac + ' · ' + kind) + '</option>';
     }).join('');
 
     root.innerHTML =
