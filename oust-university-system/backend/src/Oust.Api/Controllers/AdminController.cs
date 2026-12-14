@@ -668,6 +668,12 @@ public class AdminController : ControllerBase
     }
 
     /// <summary>خطة توزيع السكاشن على المعيدين بتدفق شاملة — قراءة فقط، ما بتغيّر أي حاجة.</summary>
+    /// <summary>خطة الجدول الكاملة (سكاشن + طلبة + معيدين) — قراءة فقط، ما بتغيّر أي حاجة.</summary>
+    [HttpPost("timetable/plan")]
+    [Authorize(Roles = "Admin")]
+    public IActionResult TimetablePlan([FromQuery] bool apply = false)
+        => Ok(TimetablePlanner.Plan(_db, apply));
+
     [HttpPost("staff/flow")]
     [Authorize(Roles = "Admin")]
     public IActionResult StaffFlowPlan([FromQuery] int tas = 118, [FromQuery] int cap = 2)
