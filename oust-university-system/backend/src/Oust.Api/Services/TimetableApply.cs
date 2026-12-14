@@ -85,17 +85,15 @@ public static class TimetableApply
                 if (!string.IsNullOrWhiteSpace(planSection.Ta))
                 {
                     if (users.TryGetValue(planSection.Ta, out var ta) && ta.Role == UserRole.Ta) section.TaId = ta.Id;
-                    else unknownTas.Add(planSection.Ta);
+                    else
+                    {
+                        unknownTas.Add(planSection.Ta);
+                        var facultyTas = users.Values.Where(u => u.Role == UserRole.Ta && u.FacultyId == course.FacultyId).OrderBy(u => u.Id).ToList();
+                        if (facultyTas.Count > 0) section.TaId = facultyTas[section.Id % facultyTas.Count].Id;
+                    }
                 }
                 used.Add(section);
                 index++;
-            }
-            // السكاشن الزيادة اللي مالهاش طلبة بعد التوزيع بتتشال
-            for (var i = index; i < pool.Count; i++)
-            {
-                var extra = pool[i];
-                if (db.Enrollments.Items.Any(e => e.SectionId == extra.Id)) continue;
-                db.Sections.Remove(extra);
             }
         }
 
@@ -120,9 +118,20 @@ public static class TimetableApply
             }
         }
 
+        // بعد نقل التسجيلات: أي سكشن بقى مالهوش طلبة بيتشال
+        var usedIds = new HashSet<int>(db.Enrollments.Items.Select(e => e.SectionId));
+        var removed = 0;
+        foreach (var section in db.Sections.Items.ToList())
+        {
+            if (usedIds.Contains(section.Id)) continue;
+            db.Sections.Remove(section);
+            removed++;
+        }
+
         return new
         {
             ok = true,
+            sectionsRemoved = removed,
             sectionsInPlan = plan.Sections.Count,
             sectionsCreated = created,
             sectionsUpdated = updated,
