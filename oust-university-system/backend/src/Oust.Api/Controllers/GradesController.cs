@@ -92,7 +92,7 @@ public class GradesController : ControllerBase
             return BadRequest(new { message = "المكوّن لا يخص هذا المقرر." });
 
         if (request.Score.HasValue && (request.Score.Value < 0m || request.Score.Value > component.MaxScore))
-            return BadRequest(new { message = $"الدرجة لازم تكون بين 0 و{component.MaxScore}." });
+            return BadRequest(new { message = $"يجب أن تكون الدرجة بين 0 و{component.MaxScore}." });
 
         var entry = enrollment.GradeEntries.FirstOrDefault(g => g.ComponentId == component.Id);
         var previousScore = entry?.Score;
@@ -154,7 +154,7 @@ public class GradesController : ControllerBase
             return Forbid();
 
         if (!_undo.TryUndo(request.EnrollmentId, request.ComponentId, out var edit))
-            return BadRequest(new { message = "مفيش تعديل سابق للرجوع عنه لهذا المكوّن." });
+            return BadRequest(new { message = "لا يوجد تعديل سابق يمكن الرجوع عنه لهذا المكوّن." });
 
         var entry = enrollment.GradeEntries.FirstOrDefault(g => g.ComponentId == request.ComponentId);
         if (entry != null)

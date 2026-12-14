@@ -14,10 +14,10 @@ public static class PasswordPolicy
     public static (bool Ok, string Message) Check(string password)
     {
         if (string.IsNullOrWhiteSpace(password)) return (false, "كلمة المرور مطلوبة.");
-        if (password.Length < 8) return (false, "كلمة المرور الجديدة لازم 8 حروف على الأقل.");
-        if (password.Length > 128) return (false, "كلمة المرور طويلة أكتر من اللازم (الحد 128 حرف).");
-        if (!password.Any(char.IsLetter)) return (false, "كلمة المرور لازم فيها حرف واحد على الأقل.");
-        if (!password.Any(char.IsDigit)) return (false, "كلمة المرور لازم فيها رقم واحد على الأقل.");
+        if (password.Length < 8) return (false, "يجب ألا تقل كلمة المرور الجديدة عن 8 أحرف.");
+        if (password.Length > 128) return (false, "كلمة المرور أطول من الحد المسموح (128 حرفًا).");
+        if (!password.Any(char.IsLetter)) return (false, "يجب أن تحتوي كلمة المرور على حرف واحد على الأقل.");
+        if (!password.Any(char.IsDigit)) return (false, "يجب أن تحتوي كلمة المرور على رقم واحد على الأقل.");
         if (Banned.Any(b => string.Equals(b, password.Trim(), StringComparison.OrdinalIgnoreCase)))
             return (false, "كلمة المرور دي شائعة جدًا. اختار كلمة تانية.");
         return (true, string.Empty);

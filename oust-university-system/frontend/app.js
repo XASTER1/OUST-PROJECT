@@ -432,7 +432,7 @@
         '<span class="badge badge-muted">' + esc(data.semester || '') + '</span></div>' +
         '<dl class="kv">' +
         '<dt>الفرق</dt><dd>' + nf(ov.levels) + '</dd>' +
-        '<dt>المقررات</dt><dd>' + nf(ov.coursesWithEnrollments) + ' مسجّلة · ' + nf(ov.courses) + ' في الكتالوج</dd>' +
+        '<dt>المقررات</dt><dd>' + nf(ov.coursesWithEnrollments) + ' مسجّلة</dd>' +
         '<dt>Sections</dt><dd>' + nf(ov.sections) + '</dd>' +
         '<dt>التسجيلات</dt><dd>' + nf(ov.enrollments) + '</dd>' +
         '<dt>الرومات</dt><dd>' + nf(ov.rooms) + ' · ' + nf(ov.messages) + ' رسالة</dd>' +

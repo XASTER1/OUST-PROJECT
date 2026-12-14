@@ -44,7 +44,7 @@ public class AiController : ControllerBase
         {
             return StatusCode(StatusCodes.Status429TooManyRequests, new
             {
-                message = "المستشار مشغول دلوقتي (طابور الطلبات مليان). جرّب تاني بعد لحظات.",
+                message = "المستشار مشغول حاليًا بسبب كثرة الطلبات. يرجى المحاولة بعد قليل.",
                 pending = _queue.Pending,
                 capacity = _queue.Capacity
             });
@@ -58,7 +58,7 @@ public class AiController : ControllerBase
         }
         catch (TimeoutException)
         {
-            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { message = "المستشار اتأخر في الرد. جرّب تاني." });
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { message = "تأخر المستشار في الرد. يرجى المحاولة مرة أخرى." });
         }
     }
 
