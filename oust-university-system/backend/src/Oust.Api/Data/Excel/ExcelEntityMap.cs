@@ -101,7 +101,9 @@ public static class ExcelEntityMap
         .Col("Kind", e => e.Kind, (e, v) => e.Kind = string.IsNullOrWhiteSpace(v) ? "Section" : v)
         .Col("RefId", e => CellValues.Text(e.RefId), (e, v) => e.RefId = CellValues.Int(v))
         .Col("SessionDate", e => CellValues.Text(e.SessionDate), (e, v) => e.SessionDate = CellValues.Date(v, DateTime.UtcNow))
-        .Col("Status", e => e.Status.ToString(), (e, v) => e.Status = CellValues.Enum(v, AttendanceStatus.Present))
+        // سطر الحضور اللي حالته فاضية في الملف ما يتحوّلش "حاضر" من نفسه.
+        // الافتراضي هنا "غائب" (زي ما المولّد بيكتب)، وأي حالة مكتوبة صراحةً بتتقرأ زي ما هي.
+        .Col("Status", e => e.Status.ToString(), (e, v) => e.Status = CellValues.Enum(v, AttendanceStatus.Absent))
         .Col("RecordedById", e => CellValues.Text(e.RecordedById), (e, v) => e.RecordedById = CellValues.IntOrNull(v))
         .Col("RecordedByRole", e => e.RecordedByRole, (e, v) => e.RecordedByRole = v ?? "")
         .Col("RecordedAt", e => CellValues.Text(e.RecordedAt), (e, v) => e.RecordedAt = CellValues.DateOrNull(v));

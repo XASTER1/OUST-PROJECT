@@ -153,6 +153,8 @@
     users: ['إدارة الحسابات', 'إنشاء وحذف حسابات الطلاب والهيئة المعاونة'],
     faculties: ['الكليات والفرق', 'هيكل الجامعة وإدارة كلمات المرور'],
     attendance: ['الحضور والغياب', 'نسبتك في كل مقرر مقابل الحد الأدنى 75%'],
+    // عنوان شاشة الحضور بيتغيّر حسب الدور: الطالب بيشوف نسبته، والدكتور/المعيد بيسجّلوا.
+    attendanceStaff: ['الحضور والغياب', 'سجّل حضور وغياب طلبة محاضراتك أو سكاشنك'],
     profile: ['حسابي', 'بياناتك وكلمة المرور']
   };
 
@@ -353,7 +355,10 @@
     state.params = params || {};
     state.renderId = (state.renderId || 0) + 1;
     var token = state.renderId;
-    var meta = TITLES[view] || ['—', ''];
+    // شاشة الحضور: الطالب بيشوف نسبته، والدكتور/المعيد بيسجّلوا — العنوان يتبع الدور.
+    var titleKey = view;
+    if (view === 'attendance' && state.user && state.user.role !== 'Student' && TITLES.attendanceStaff) titleKey = 'attendanceStaff';
+    var meta = TITLES[titleKey] || ['—', ''];
     document.getElementById('page-title').textContent = meta[0];
     document.getElementById('page-subtitle').textContent = meta[1];
     setActiveNav(view);
@@ -528,10 +533,13 @@
     if (user.role === 'Student') {
       var items = await Api.grades();
       if (!items.length) { root.innerHTML = '<div class="card empty"><h3>مفيش درجات مسجّلة</h3></div>'; return; }
-      var avg = items.reduce(function (s, i) { return s + i.percent; }, 0) / items.length;
+      var summary = null;
+      try { summary = await Api.gradesSummary(); } catch (e) { summary = null; }
+      var avg = summary ? Number(summary.average) : items.reduce(function (s, i) { return s + i.percent; }, 0) / items.length;
+      var avgLetter = summary ? summary.letter : '—';
       var html = '<div class="stat-grid">' +
         '<div class="stat"><div class="stat-label">المتوسط</div><div class="stat-value">' + avg.toFixed(1) + '%</div>' +
-        '<div class="stat-foot">تقدير ' + esc(DemoData.gradePoint(avg).letter) + '</div></div>' +
+        '<div class="stat-foot">تقدير ' + esc(avgLetter) + '</div></div>' +
         '<div class="stat gold"><div class="stat-label">عدد المقررات</div><div class="stat-value">' + items.length + '</div>' +
         '<div class="stat-foot">' + items.reduce(function (s, i) { return s + i.creditHours; }, 0) + ' ساعة معتمدة</div></div>' +
         '<div class="stat green"><div class="stat-label">أعلى مقرر</div><div class="stat-value">' +
@@ -615,16 +623,12 @@
           toast('الدرجة لازم تكون بين 0 و' + input.max, 'error');
           return;
         }
-        Api.saveGrade(enrollId, input.getAttribute('data-comp'), val).then(function () {
-          var compsInRow = [];
-          tr.querySelectorAll('input[data-comp]').forEach(function (inp, i) {
-            compsInRow.push({ id: i, weight: comps[i].weight, maxScore: comps[i].maxScore, score: inp.value === '' ? null : Number(inp.value) });
-          });
-          var sum = Api.computeTotal(compsInRow, function (c) { return c.score; });
-          tr.querySelector('.js-total').textContent = sum.total.toFixed(1);
+        Api.saveGrade(enrollId, input.getAttribute('data-comp'), val).then(function (saved) {
+          // الأرقام والتقدير من الخادم زي ما هي، من غير أي حساب في المتصفح.
+          tr.querySelector('.js-total').textContent = Number(saved.total).toFixed(1);
           var letter = tr.querySelector('.js-letter');
-          letter.textContent = sum.letter;
-          letter.className = 'badge js-letter ' + (sum.percent >= 60 ? 'badge-green' : 'badge-red');
+          letter.textContent = saved.letter;
+          letter.className = 'badge js-letter ' + (Number(saved.percent) >= 60 ? 'badge-green' : 'badge-red');
           toast('تم حفظ الدرجة.', 'success');
         }).catch(function (e) { toast(e.message || 'تعذّر الحفظ.', 'error'); });
       });

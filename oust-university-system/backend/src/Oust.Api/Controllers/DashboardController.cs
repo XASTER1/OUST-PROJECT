@@ -93,14 +93,26 @@ public class DashboardController : ControllerBase
                 : "يظهر بعد إتمام أول فصل دراسي"
         });
 
+        // الكارت ده للمحاضرات بس (مش السكاشن)، ومرتّب على أيام الأسبوع والوقت.
+        string[] weekOrder = { "الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس" };
+        var nextLectures = enrollments
+            .Where(e => e.Section?.Lecture?.Course != null)
+            .Select(e => e.Section!.Lecture!)
+            .GroupBy(l => l.Id)
+            .Select(g => g.First())
+            .OrderBy(l => Array.IndexOf(weekOrder, l.Day) < 0 ? 99 : Array.IndexOf(weekOrder, l.Day))
+            .ThenBy(l => l.StartTime)
+            .Take(3)
+            .ToList();
+
         dashboard.Cards.Add(new CardDto
         {
             Title = "أقرب محاضرة",
             Type = "schedule",
-            Items = items.Take(3).Select(i => new CardItemDto
+            Items = nextLectures.Select(l => new CardItemDto
             {
-                Title = $"{i.Code} — {i.NameAr}",
-                Meta = $"{i.Day} {i.StartTime}-{i.EndTime} · {i.Room}"
+                Title = $"{l.Course!.Code} — {l.Course.NameAr}",
+                Meta = $"{l.Day} {l.StartTime}-{l.EndTime} · {l.Room}"
             }).ToList()
         });
 

@@ -40,6 +40,33 @@ public class GradesController : ControllerBase
             .ToList());
     }
 
+    /// <summary>
+    /// ملخص درجات الطالب: المتوسط والتقدير من نفس سلم الكلية اللي لوحة التحكم بتستخدمه.
+    /// الواجهة ما بتحسبش التقدير بنفسها عشان الشاشتين ما يختلفوش.
+    /// </summary>
+    [HttpGet("summary")]
+    [Authorize(Roles = "Student")]
+    public ActionResult<object> Summary()
+    {
+        var studentId = User.GetUserId();
+        var student = _db.Users.FirstOrDefault(u => u.Id == studentId);
+        var facultyCode = student?.Faculty?.Code;
+        var enrollments = _db.Enrollments.Where(e => e.StudentId == studentId).ToList();
+        var items = enrollments
+            .Where(e => e.Section?.Course != null)
+            .Select(e => Mappers.ToStudentCourseDto(e, e.Section!.Course, e.Section!))
+            .ToList();
+
+        var average = items.Count == 0 ? 0m : items.Average(i => i.Percent);
+        return Ok(new
+        {
+            courses = items.Count,
+            credits = items.Sum(i => i.CreditHours),
+            average = Math.Round(average, 1),
+            letter = items.Count == 0 ? "—" : FacultyScale.Grade(average, facultyCode).Letter
+        });
+    }
+
     /// <summary>رصد درجة مكوّن. متاح لدكتور المادة أو معيد السكشن فقط. كل تعديل بيتحفظ في مكدس الـUndo.</summary>
     [HttpPost]
     [Authorize(Roles = "Doctor,Ta")]
@@ -84,12 +111,23 @@ public class GradesController : ControllerBase
         entry.EnteredAt = DateTime.UtcNow;
         await _db.SaveChangesAsync();
 
+        // بنرجّع السطر محسوب من الخادم (المجموع والنسبة والتقدير) عشان الواجهة ما تحسبش التقدير بنفسها.
+        var course = enrollment.Section!.Course!;
+        var scores = enrollment.GradeEntries
+            .GroupBy(g => g.ComponentId)
+            .ToDictionary(g => g.Key, g => g.First().Score);
+        var facultyCode = _db.Users.FirstOrDefault(u => u.Id == enrollment.StudentId)?.Faculty?.Code;
+        var computed = GradeCalculator.Compute(course.Components, scores, facultyCode);
+
         return Ok(new
         {
             ok = true,
             enrollmentId = enrollment.Id,
             componentId = component.Id,
             score = entry.Score,
+            total = computed.Total,
+            percent = computed.Percent,
+            letter = computed.Letter,
             undoDepth = _undo.Depth(enrollment.Id, component.Id)
         });
     }
