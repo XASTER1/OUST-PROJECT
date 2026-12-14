@@ -855,8 +855,8 @@
     createWarning: function (payload) {
       return request('/api/warnings', { method: 'POST', body: payload });
     },
-    myCourses: function () {
-      return this.mode === 'api' ? request('/api/courses') : Demo.courses();
+    sectionStudents: function (sectionId) {
+      return request('/api/attendance/section/' + sectionId);
     },
     students: function (query) {
       if (this.mode !== 'api') return Demo.students(query);

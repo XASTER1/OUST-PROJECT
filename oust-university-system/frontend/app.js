@@ -122,6 +122,7 @@
       { id: 'courses', label: 'مقرراتي', icon: 'book' },
       { id: 'grades', label: 'رصد الدرجات', icon: 'chart' },
       { id: 'advisor', label: 'المستشار الذكي', icon: 'bot' },
+      { id: 'warn', label: 'إنذار طالب', icon: 'alert' },
       { id: 'attendance', label: 'حضور المحاضرات', icon: 'calendar' },
       { id: 'chat', label: 'رومات الكلية', icon: 'chat' },
       { id: 'profile', label: 'حسابي', icon: 'user' }
@@ -131,6 +132,7 @@
       { id: 'courses', label: 'المقررات', icon: 'book' },
       { id: 'grades', label: 'رصد درجات Section', icon: 'chart' },
       { id: 'advisor', label: 'المستشار الذكي', icon: 'bot' },
+      { id: 'warn', label: 'إنذار طالب', icon: 'alert' },
       { id: 'attendance', label: 'حضور Sections', icon: 'calendar' },
       { id: 'chat', label: 'رومات الكلية', icon: 'chat' },
       { id: 'profile', label: 'حسابي', icon: 'user' }
@@ -140,6 +142,7 @@
       { id: 'faculties', label: 'الكليات والفرق', icon: 'building' },
       { id: 'users', label: 'إدارة الحسابات', icon: 'users' },
       { id: 'fees', label: 'المصاريف الدراسية', icon: 'chart' },
+      { id: 'warn', label: 'إنذار طالب', icon: 'alert' },
       { id: 'courses', label: 'المقررات', icon: 'book' },
       { id: 'exams', label: 'الامتحانات', icon: 'calendar' },
       { id: 'chat', label: 'الرومات', icon: 'chat' },
@@ -155,6 +158,7 @@
     grades: ['الدرجات', 'تفصيل الدرجات ومكوّنات كل مقرر'],
     fees: ['المصاريف الدراسية', 'حالة سداد المصاريف لكل طالب'],
     warnings: ['الإنذارات والرسوم', 'إنذاراتك الأكاديمية وحالة مصاريفك'],
+    warn: ['إنذار أكاديمي', 'إرسال إنذار لطالب في مادة معيّنة'],
     advisor: ['المستشار الذكي', 'شرح المواضيع واختيار المواد ومراجعة الجدول'],
     chat: ['الشات', 'رومات الكلية والفرقة'],
     users: ['إدارة الحسابات', 'إنشاء وحذف حسابات الطلاب والهيئة المعاونة'],
@@ -689,6 +693,85 @@
     });
     var rp = box.querySelector('#btn-roster-print');
     if (rp) rp.addEventListener('click', function () { window.print(); });
+  };
+
+  /* الأدمن والدكتور والمعيد: إرسال إنذار أكاديمي لطالب في مادة. */
+  VIEWS.warn = async function (root) {
+    var isAdmin = state.user.role === 'Admin';
+    var courses = [];
+    var students = [];
+
+    if (isAdmin) {
+      var all = await Api.courses();
+      courses = all.map(function (c) { return { code: c.code, name: c.nameAr }; });
+      var page = await Api.students({ page: 1, pageSize: 50 });
+      students = page.rows.map(function (r) { return { id: r.id, code: r.code, fullName: r.fullName }; });
+    } else {
+      var mine = await Api.schedule();
+      var seen = {};
+      mine.forEach(function (s) {
+        if (!seen[s.courseCode]) { seen[s.courseCode] = 1; courses.push({ code: s.courseCode, name: s.courseName }); }
+      });
+      for (var i = 0; i < Math.min(mine.length, 5); i++) {
+        try {
+          var roster = await Api.sectionStudents(mine[i].id);
+          (roster.rows || []).forEach(function (r) {
+            if (!students.some(function (x) { return x.id === r.studentId; })) {
+              students.push({ id: r.studentId, code: r.code, fullName: r.fullName });
+            }
+          });
+        } catch (e) { /* سكشن مش متاح، نكمل */ }
+      }
+    }
+
+    if (!courses.length || !students.length) {
+      root.innerHTML = '<div class="card empty"><h3>لا توجد مواد أو طلبة متاحين لحسابك.</h3></div>';
+      return;
+    }
+
+    root.innerHTML =
+      '<div class="card" style="max-width:640px">' +
+        '<div class="field"><label for="warn-course">المادة</label>' +
+          '<select id="warn-course" class="input">' +
+            courses.map(function (c) {
+              return '<option value="' + esc(c.code) + '">' + esc(c.code + ' — ' + c.name) + '</option>';
+            }).join('') +
+          '</select></div>' +
+        '<div class="field"><label for="warn-student">الطالب</label>' +
+          '<select id="warn-student" class="input">' +
+            students.map(function (s) {
+              return '<option value="' + s.id + '">' + esc(s.code + ' — ' + s.fullName) + '</option>';
+            }).join('') +
+          '</select></div>' +
+        '<div class="field"><label>السبب</label>' +
+          '<label class="radio"><input type="radio" name="warn-reason" value="Attendance" checked> بسبب الحضور</label>' +
+          '<label class="radio"><input type="radio" name="warn-reason" value="WeakResults"> بسبب نتائج ضعيفة</label>' +
+        '</div>' +
+        '<div class="field"><label for="warn-note">ملاحظة (اختياري)</label>' +
+          '<textarea id="warn-note" class="input" rows="3"></textarea></div>' +
+        '<p id="warn-error" class="form-error" hidden></p>' +
+        '<button class="btn btn-primary" type="button" id="warn-send">إرسال الإنذار</button>' +
+      '</div>';
+
+    var errEl = root.querySelector('#warn-error');
+    root.querySelector('#warn-send').addEventListener('click', function () {
+      var btn = root.querySelector('#warn-send');
+      var reason = root.querySelector('input[name="warn-reason"]:checked').value;
+      btn.disabled = true;
+      errEl.hidden = true;
+      Api.createWarning({
+        studentId: Number(root.querySelector('#warn-student').value),
+        courseCode: root.querySelector('#warn-course').value,
+        reason: reason,
+        note: root.querySelector('#warn-note').value.trim()
+      }).then(function () {
+        root.querySelector('#warn-note').value = '';
+        toast('تم إرسال الإنذار وإشعار الطالب.', 'success');
+      }).catch(function (e) {
+        errEl.textContent = e.message || 'تعذّر إرسال الإنذار.';
+        errEl.hidden = false;
+      }).then(function () { btn.disabled = false; });
+    });
   };
 
   /* الأدمن: المصاريف الدراسية لكل الطلبة. مدفوع افتراضيًا، والتغيير بيتحفظ فورًا. */
