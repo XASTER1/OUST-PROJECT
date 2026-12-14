@@ -35,14 +35,9 @@ public static class SectionPlanner
         var before = Summarize(db);
 
         // ---------- 1) حساب الخطة وتوزيع الطلاب على السكاشن ----------
-        // فهرسة الحضور بالسكشن مرة واحدة بدل ما نلف على كل السطور لكل مقرر
-        var attendanceBySection = db.Attendance.Items.GroupBy(a => a.SectionId)
-            .ToDictionary(g => g.Key, g => g.ToList());
-
-        var created = new List<Section>();
-        var surplus = new List<Section>();
-        var moveAttendance = new Dictionary<int, int>();   // attendanceId -> new sectionId
         var perCourse = new List<(string Code, int Students, int Sections)>();
+        var plan = new List<(Course Course, List<Section> Keep, int Needed, List<int> StudentIds)>();
+        var newSections = new List<(Course Course, Section Template)>();
 
         foreach (var course in db.Courses.Items.OrderBy(c => c.Id))
         {
@@ -54,12 +49,22 @@ public static class SectionPlanner
             var needed = Math.Max(1, (int)Math.Ceiling(count / (double)TargetPerSection));
             while (count > needed * MaxPerSection) needed++;
 
-            while (current.Count < needed)
+            var keep = current.Take(Math.Min(needed, current.Count)).ToList();
+            for (var i = keep.Count; i < needed; i++) newSections.Add((course, current[0]));
+
+            plan.Add((course, keep, needed, students.Select(e => e.Id).ToList()));
+            perCourse.Add((course.Code, count, needed));
+        }
+
+        if (apply)
+        {
+            // السكاشن الجديدة بتتضاف الأول عشان تاخد Id حقيقي، وبعدها التسجيلات بتتشاور عليه.
+            var createdByCourse = new Dictionary<int, List<Section>>();
+            foreach (var (course, template) in newSections)
             {
-                var template = current[current.Count - 1];
-                var extra = new Section
+                var section = new Section
                 {
-                    CourseId = template.CourseId,
+                    CourseId = course.Id,
                     LectureId = template.LectureId,
                     TaId = template.TaId,
                     Day = template.Day,
@@ -68,49 +73,56 @@ public static class SectionPlanner
                     Room = template.Room,
                     Capacity = MaxPerSection
                 };
-                created.Add(extra);
-                current.Add(extra);
-            }
-            for (var i = needed; i < current.Count; i++) surplus.Add(current[i]);
-
-            var keep = current.Take(needed).ToList();
-            foreach (var section in keep) section.Capacity = MaxPerSection;
-
-            var oldIds = current.Select(s => s.Id).ToHashSet();
-            var studentToSection = new Dictionary<int, int>();
-            var baseSize = count / needed;
-            var remainder = count % needed;
-            var index = 0;
-            for (var s = 0; s < needed; s++)
-            {
-                var size = baseSize + (s < remainder ? 1 : 0);
-                for (var k = 0; k < size && index < students.Count; k++, index++)
+                db.Sections.Add(section);
+                if (!createdByCourse.TryGetValue(course.Id, out var list))
                 {
-                    students[index].SectionId = keep[s].Id;
-                    studentToSection[students[index].StudentId] = keep[s].Id;
+                    list = new List<Section>();
+                    createdByCourse[course.Id] = list;
+                }
+                list.Add(section);
+            }
+
+            var enrollmentById = db.Enrollments.Items.ToDictionary(e => e.Id);
+            var attendanceBySection = db.Attendance.Items.GroupBy(a => a.SectionId)
+                .ToDictionary(g => g.Key, g => g.ToList());
+
+            foreach (var (course, keep, needed, studentEnrollmentIds) in plan)
+            {
+                var sections = new List<Section>(keep);
+                if (createdByCourse.TryGetValue(course.Id, out var extra)) sections.AddRange(extra);
+
+                var oldIds = db.Sections.Items.Where(x => x.CourseId == course.Id && !sections.Contains(x))
+                    .Select(x => x.Id).ToHashSet();
+                var target = new Dictionary<int, int>();   // studentId -> sectionId
+                var baseSize = studentEnrollmentIds.Count / needed;
+                var remainder = studentEnrollmentIds.Count % needed;
+                var index = 0;
+                for (var s = 0; s < sections.Count && s < needed; s++)
+                {
+                    sections[s].Capacity = MaxPerSection;
+                    var size = baseSize + (s < remainder ? 1 : 0);
+                    for (var k = 0; k < size && index < studentEnrollmentIds.Count; k++, index++)
+                    {
+                        var enrollment = enrollmentById[studentEnrollmentIds[index]];
+                        enrollment.SectionId = sections[s].Id;
+                        target[enrollment.StudentId] = sections[s].Id;
+                    }
+                }
+
+                foreach (var sectionId in oldIds)
+                {
+                    if (!attendanceBySection.TryGetValue(sectionId, out var rows)) continue;
+                    foreach (var row in rows)
+                        if (target.TryGetValue(row.StudentId, out var newSectionId)) row.SectionId = newSectionId;
                 }
             }
 
-            foreach (var sectionId in oldIds)
+            // السكاشن اللي فضلت فاضية بعد التوزيع بتتشال
+            foreach (var section in db.Sections.Items.ToList())
             {
-                if (!attendanceBySection.TryGetValue(sectionId, out var rows)) continue;
-                foreach (var row in rows)
-                    if (studentToSection.TryGetValue(row.StudentId, out var target)) moveAttendance[row.Id] = target;
-            }
-
-            perCourse.Add((course.Code, count, needed));
-        }
-
-        if (apply)
-        {
-            foreach (var section in created) db.Sections.Add(section);
-            foreach (var section in surplus)
-            {
-                if (!db.Enrollments.Items.Any(e => e.SectionId == section.Id)) db.Sections.Remove(section);
-            }
-            foreach (var row in db.Attendance.Items)
-            {
-                if (moveAttendance.TryGetValue(row.Id, out var target)) row.SectionId = target;
+                if (db.Enrollments.Items.Any(e => e.SectionId == section.Id)) continue;
+                if (db.Attendance.Items.Any(a => a.SectionId == section.Id)) continue;
+                db.Sections.Remove(section);
             }
         }
 

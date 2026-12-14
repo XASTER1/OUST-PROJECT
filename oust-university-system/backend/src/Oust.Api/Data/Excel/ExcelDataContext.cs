@@ -617,22 +617,30 @@ public sealed class ExcelDataContext
         var rows = table.Snapshot();
         var headers = spec.Columns.Select(c => c.Header).ToList();
         var encrypted = typeof(T) == typeof(LoginSession);
-        var list = new List<IReadOnlyList<string>>(rows.Count);
-        foreach (var row in rows)
+        var columns = spec.Columns;
+
+        // الصفوف بتتحوّل لنصوص وقت الكتابة نفسها (lazy) مش قبلها.
+        // قبل كده كل الشيتات كانت بتتحوّل لكومة نصوص في الذاكرة قبل أي كتابة،
+        // وده اللي كان بيوصل السيرفر لحد الـOutOfMemory مع 163 ألف صف درجات.
+        IEnumerable<IReadOnlyList<string>> Project()
         {
-            var values = new string[spec.Columns.Count];
-            for (var i = 0; i < spec.Columns.Count; i++)
+            foreach (var row in rows)
             {
-                var value = spec.Columns[i].Get(row) ?? string.Empty;
-                if (encrypted && (spec.Columns[i].Header == "IpAddress" || spec.Columns[i].Header == "UserAgent"))
+                var values = new string[columns.Count];
+                for (var i = 0; i < columns.Count; i++)
                 {
-                    value = _crypto.Protect(value);
+                    var value = columns[i].Get(row) ?? string.Empty;
+                    if (encrypted && (columns[i].Header == "IpAddress" || columns[i].Header == "UserAgent"))
+                    {
+                        value = _crypto.Protect(value);
+                    }
+                    values[i] = value;
                 }
-                values[i] = value;
+                yield return values;
             }
-            list.Add(values);
         }
-        target.Add(new StreamingWorkbookWriter.SheetPayload { Name = spec.Sheet, Headers = headers, Rows = list });
+
+        target.Add(new StreamingWorkbookWriter.SheetPayload { Name = spec.Sheet, Headers = headers, Rows = Project() });
     }
 
     /// <summary>بياخد الشيتات غير المربوطة من الملف الأصلي عشان تتكتب زي ما هي مع كل حفظ.</summary>
