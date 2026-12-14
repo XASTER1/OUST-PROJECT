@@ -13,6 +13,32 @@ permissions:
   contents: read
 
 jobs:
+  # فحص صياغة الجافاسكريبت قبل أي حاجة تانية: ملف واحد فيه غلطة صياغة بيوقّع الصفحة كلها
+  # (api.js بايظ = Api مش موجود = شاشة الدخول ميتة) من غير أي إشارة في اللوج.
+  frontend-syntax:
+    name: Frontend JS syntax
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: node --check on every frontend script
+        run: |
+          set -euo pipefail
+          cd oust-university-system/frontend
+          for f in app.js js/api.js js/advisor.js js/demo-data.js; do
+            node --check "$f" && echo "OK $f"
+          done
+      - name: index.html references the files that exist
+        run: |
+          set -euo pipefail
+          cd oust-university-system/frontend
+          for f in $(grep -oE '(src|href)="[^"]+\.(js|css)' index.html | sed -E 's/.*="//; s/\?.*//'); do
+            test -f "$f" || { echo "::error::index.html references missing file $f"; exit 1; }
+            echo "found $f"
+          done
+
   deployed:
     name: Against the deployed API
     runs-on: ubuntu-latest
