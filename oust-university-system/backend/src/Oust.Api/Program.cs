@@ -88,15 +88,15 @@ builder.Services
                 }
                 return Task.CompletedTask;
             },
-            // رد واضح للواجهة: 401 مع كود يفرّق بين «الحساب اتفتح في مكان تاني» و«الجلسة انتهت».
+            // رد واضح للواجهة: 401 مع كود يفرّق بين «الحساب مفتوح في جلسة أخرى» و«انتهت صلاحية الجلسة».
             OnChallenge = context =>
             {
                 if (context.AuthenticateFailure == null) return Task.CompletedTask;
                 context.HandleResponse();
                 var reason = context.HttpContext.Items["session_closed"] as string ?? "unauthorized";
                 var message = reason == "replaced"
-                    ? "تم فتح حسابك من مكان تاني، فالجلسة دي اتقفلت. سجّل الدخول تاني."
-                    : "الجلسة انتهت. سجّل الدخول تاني.";
+                    ? "هذا الحساب مفتوح في جلسة أخرى. تم إنهاء هذه الجلسة، يرجى تسجيل الدخول مرة أخرى."
+                    : "انتهت صلاحية الجلسة. يرجى تسجيل الدخول مرة أخرى.";
                 context.Response.StatusCode = StatusCodes.Status401Unauthorized;
                 context.Response.ContentType = "application/json; charset=utf-8";
                 return context.Response.WriteAsync(

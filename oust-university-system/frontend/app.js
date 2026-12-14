@@ -208,7 +208,7 @@
     if (appView) appView.classList.add('hidden');
     if (loginView) loginView.classList.remove('hidden');
     location.hash = '';
-    showLoginError((e && e.detail && e.detail.message) || 'الجلسة انتهت. سجّل الدخول تاني.');
+    showLoginError((e && e.detail && e.detail.message) || 'انتهت صلاحية الجلسة. يرجى تسجيل الدخول مرة أخرى.');
   });
 
   function doLogin(username, password) {
