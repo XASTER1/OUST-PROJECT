@@ -27,8 +27,12 @@ public class FeesController : ControllerBase
     /// <summary>شاشة «المصاريف الدراسية للطلاب» — كل الطلبة وحالتهم.</summary>
     [HttpGet]
     [Authorize(Roles = "Admin")]
-    public IActionResult List([FromQuery] string? q, [FromQuery] string? status)
+    public IActionResult List([FromQuery] string? q, [FromQuery] string? status,
+        [FromQuery] int page = 1, [FromQuery] int pageSize = 50)
     {
+        if (page < 1) page = 1;
+        if (pageSize < 1) pageSize = 25;
+        if (pageSize > 200) pageSize = 200;
         var rows = _db.Users
             .Where(u => u.Role == UserRole.Student)
             .Select(u => new { u.Id, u.Username, u.FullName, FacultyId = u.FacultyId })
@@ -52,7 +56,10 @@ public class FeesController : ControllerBase
             rows = rows.Where(r => string.Equals(r.status, status, StringComparison.OrdinalIgnoreCase));
 
         var list = rows.OrderBy(r => r.code).ToList();
-        return Ok(new { total = list.Count, rows = list.Take(1000).ToList() });
+        var pages = (int)Math.Ceiling(list.Count / (double)pageSize);
+        if (pages > 0 && page > pages) page = pages;
+        var slice = list.Skip((page - 1) * pageSize).Take(pageSize).ToList();
+        return Ok(new { total = list.Count, page, pageSize, pages, rows = slice });
     }
 
     /// <summary>الأدمن بيغيّر حالة الدفع لطالب.</summary>
@@ -68,6 +75,7 @@ public class FeesController : ControllerBase
             return BadRequest(new { message = "الطالب غير موجود." });
 
         var status = string.Equals(request.Status, "Unpaid", StringComparison.OrdinalIgnoreCase) ? "Unpaid" : "Paid";
+        var previous = StatusOf(student.Id);
         var row = _db.StudentFees.FirstOrDefault(f => f.StudentId == student.Id);
         if (row == null)
         {
@@ -82,16 +90,30 @@ public class FeesController : ControllerBase
             _db.StudentFees.Update(row);
         }
 
-        if (status == "Unpaid")
+        // إشعار واحد مفتوح بس لحالة «غير مدفوع»، وبيتقفل لما الحالة ترجع مدفوع.
+        var openNotices = _db.StudentNotices
+            .Where(n => n.StudentId == student.Id && n.Kind == "Fees" && n.ReadAt == null)
+            .ToList();
+
+        if (status == "Unpaid" && previous != "Unpaid")
         {
-            _db.StudentNotices.Add(new StudentNotice
+            if (openNotices.Count == 0)
+                _db.StudentNotices.Add(new StudentNotice
+                {
+                    StudentId = student.Id,
+                    Kind = "Fees",
+                    Title = "المصاريف الدراسية",
+                    Body = "مصاريفك الدراسية لسه متسددتش. يرجى التوجه للكلية لدفع المصاريف.",
+                    CreatedAt = DateTime.UtcNow
+                });
+        }
+        else if (status == "Paid")
+        {
+            foreach (var notice in openNotices)
             {
-                StudentId = student.Id,
-                Kind = "Fees",
-                Title = "المصاريف الدراسية",
-                Body = "مصاريفك الدراسية لسه متسددتش. يرجى التوجه للكلية لدفع المصاريف.",
-                CreatedAt = DateTime.UtcNow
-            });
+                notice.ReadAt = DateTime.UtcNow;
+                _db.StudentNotices.Update(notice);
+            }
         }
 
         await _db.SaveChangesAsync();

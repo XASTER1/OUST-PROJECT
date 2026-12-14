@@ -107,13 +107,28 @@ public class WarningsController : ControllerBase
     /// <summary>إنذارات الطالب نفسه.</summary>
     [HttpGet("mine")]
     [Authorize(Roles = "Student")]
-    public IActionResult Mine()
+    public async Task<IActionResult> Mine()
     {
         var userId = User.GetUserId();
-        var rows = _db.AcademicWarnings
+        var warnings = _db.AcademicWarnings
             .Where(w => w.StudentId == userId)
             .OrderByDescending(w => w.CreatedAt)
-            .Select(w => new { w.Id, w.CourseCode, w.CourseName, w.Reason, w.Note, w.CreatedAt, w.SeenByStudent })
+            .ToList();
+
+        // أول ما الطالب يفتح الشاشة، الإنذارات بتتعلّم كمقروءة.
+        var unseen = warnings.Where(w => !w.SeenByStudent).ToList();
+        if (unseen.Count > 0)
+        {
+            foreach (var warning in unseen)
+            {
+                warning.SeenByStudent = true;
+                _db.AcademicWarnings.Update(warning);
+            }
+            await _db.SaveChangesAsync();
+        }
+
+        var rows = warnings
+            .Select(w => new { w.Id, w.CourseCode, w.CourseName, w.Reason, w.Note, w.CreatedAt, SeenByStudent = true })
             .ToList();
         return Ok(rows);
     }
