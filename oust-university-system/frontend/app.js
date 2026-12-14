@@ -375,6 +375,12 @@
       root.focus();
     }).catch(function (err) {
       if (token !== state.renderId) return;
+      // 403 معناه الشاشة دي مش من صلاحيات الدور الحالي: رسالة عربية مفهومة بدل نص الخطأ.
+      if (err && err.status === 403) {
+        root.innerHTML = '<div class="card empty"><h3>الصفحة دي مش من صلاحياتك</h3>' +
+          '<p class="muted">الشاشة دي متاحة لدور تاني. ارجع للوحة التحكم.</p></div>';
+        return;
+      }
       root.innerHTML = '<div class="notice notice-danger">تعذّر تحميل الصفحة: ' + esc(err && err.message ? err.message : err) + '</div>';
     });
   }
@@ -557,16 +563,17 @@
 
     /* دكتور / معيد: رصد الدرجات */
     var secs = await Api.schedule();
-    var unit = state.user.role === 'Doctor' ? 'محاضرات' : 'سكاشن';
+    var unit = 'سكاشن';
     if (!secs.length) { root.innerHTML = '<div class="card empty"><h3>مفيش ' + unit + ' مسندة ليك</h3></div>'; return; }
     var activeId = state.params.sectionId || secs[0].id;
     root.innerHTML =
       '<div class="card" style="margin-bottom:1rem"><div class="row">' +
-        '<label for="sec-select" class="small"><strong>' + (state.user.role === 'Doctor' ? 'المحاضرة:' : 'السكشن:') + '</strong></label>' +
+        '<label for="sec-select" class="small"><strong>السكشن:</strong></label>' +
         '<select id="sec-select" style="max-width:420px">' +
         secs.map(function (s) {
           return '<option value="' + s.id + '"' + (String(s.id) === String(activeId) ? ' selected' : '') + '>' +
-            esc(s.courseCode + ' — ' + s.courseName + ' · ' + s.day + ' ' + s.startTime) + '</option>';
+            esc(s.courseCode + ' — ' + s.courseName + ' · سكشن ' + s.day + ' ' + s.startTime +
+                (s.lectureDay ? ' · محاضرة ' + s.lectureDay + ' ' + s.lectureStartTime : '')) + '</option>';
         }).join('') + '</select>' +
         '<div class="row-end"><span class="badge badge-muted" id="roster-count">—</span></div>' +
       '</div></div><div id="roster-box"><div class="card"><div class="skeleton" style="width:50%"></div></div></div>';
