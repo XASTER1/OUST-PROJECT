@@ -56,14 +56,38 @@ public static class TimetableApply
             if (!courses.TryGetValue(group.Key, out var course)) continue;
             existing.TryGetValue(group.Key, out var pool);
             pool ??= new List<Section>();
+            // مطابقة ثابتة: (اليوم، الساعة، القاعة) الأول — عشان إعادة التطبيق ما تحرّكش الطلبة
+            var byKey = pool.GroupBy(s => (s.Day, s.StartTime, s.Room)).ToDictionary(g => g.Key, g => new Queue<Section>(g.OrderBy(x => x.Id)));
+            var leftovers = new Queue<Section>(pool.OrderBy(x => x.Id));
             var used = new List<Section>();
             var index = 0;
             foreach (var planSection in group.OrderBy(s => s.Day).ThenBy(s => s.StartTime))
             {
-                Section section;
-                if (index < pool.Count)
+                var key = (planSection.Day, planSection.StartTime, planSection.Room);
+                if (byKey.TryGetValue(key, out var q) && q.Count > 0)
                 {
-                    section = pool[index];
+                    var exact = q.Dequeue();
+                    used.Add(exact);
+                    continue;
+                }
+                // مفيش تطابق كامل — خد أي سكشن لسه ما اتاخدش
+                Section? fallback = null;
+                while (leftovers.Count > 0)
+                {
+                    var candidate = leftovers.Dequeue();
+                    if (used.Contains(candidate)) continue;
+                    fallback = candidate; break;
+                }
+                if (fallback == null) break;
+                used.Add(fallback);
+            }
+            var usedSet = new HashSet<Section>(used);
+            foreach (var planSection in group.OrderBy(s => s.Day).ThenBy(s => s.StartTime))
+            {
+                Section section;
+                if (index < used.Count)
+                {
+                    section = used[index];
                     section.Day = planSection.Day;
                     section.StartTime = planSection.StartTime;
                     section.EndTime = planSection.EndTime;
@@ -102,29 +126,15 @@ public static class TimetableApply
                     }
                     if (!string.IsNullOrWhiteSpace(planSection.Ta)) unknownTas.Add(planSection.Ta);
                 }
-                used.Add(section);
-                index++;
-            }
-        }
-
-        // نقل تسجيلات الطلبة للسكاشن الجديدة
-        foreach (var group in plan.Sections.GroupBy(s => s.CourseId))
-        {
-            if (!courses.TryGetValue(group.Key, out var course)) continue;
-            var pool = db.Sections.Items.Where(s => s.CourseId == group.Key)
-                .OrderBy(s => s.Day).ThenBy(s => s.StartTime).ToList();
-            var index = 0;
-            foreach (var planSection in group.OrderBy(s => s.Day).ThenBy(s => s.StartTime))
-            {
-                if (index >= pool.Count) break;
-                var target = pool[index++];
+                // نقل تسجيلات طلبة السكشن ده على طول، بنفس المطابقة
                 foreach (var studentId in planSection.Students)
                 {
                     if (!enrollments.TryGetValue((studentId, group.Key), out var enrollment)) { missingStudents++; continue; }
-                    if (enrollment.SectionId == target.Id) continue;
-                    enrollment.SectionId = target.Id;
+                    if (enrollment.SectionId == section.Id) continue;
+                    enrollment.SectionId = section.Id;
                     moved++;
                 }
+                index++;
             }
         }
 
