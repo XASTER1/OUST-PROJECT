@@ -623,6 +623,16 @@ public class AdminController : ControllerBase
 
     /// <summary>كتابة فورية لملف Excel (بدل انتظار الحفظ في الخلفية) — مفيدة بعد عمليات كبيرة.</summary>
     /// <summary>نسخة احتياطية من ملف البيانات على الفوليوم نفسه، بترجع الحجم والبصمة.</summary>
+    /// <summary>تنزيل ملف البيانات الحالي كما هو (أدمن) — للتسليم أو للنسخ الاحتياطي خارج الخدمة.</summary>
+    [HttpGet("data/export")]
+    [Authorize(Roles = "Admin")]
+    public IActionResult ExportData()
+    {
+        if (!System.IO.File.Exists(_db.FilePath)) return NotFound(new { message = "ملف البيانات مش موجود." });
+        var name = Path.GetFileName(_db.FilePath);
+        return PhysicalFile(_db.FilePath, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", name);
+    }
+
     [HttpPost("data/backup")]
     [Authorize(Roles = "Admin")]
     public IActionResult Backup()
