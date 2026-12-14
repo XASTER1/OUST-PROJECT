@@ -83,16 +83,20 @@ public class WarningsController : ControllerBase
     [Authorize(Roles = "Admin")]
     public IActionResult List([FromQuery] int? studentId)
     {
-        var rows = _db.AcademicWarnings
+        var users = _db.Users.ToDictionary(u => u.Id);
+        var warnings = _db.AcademicWarnings
             .Where(w => studentId == null || w.StudentId == studentId)
             .OrderByDescending(w => w.CreatedAt)
             .Take(500)
+            .ToList();
+
+        var rows = warnings
             .Select(w => new
             {
                 w.Id,
                 w.StudentId,
-                studentCode = _db.Users.FirstOrDefault(u => u.Id == w.StudentId)?.Username ?? string.Empty,
-                studentName = _db.Users.FirstOrDefault(u => u.Id == w.StudentId)?.FullName ?? string.Empty,
+                studentCode = users.TryGetValue(w.StudentId, out var student) ? student.Username : string.Empty,
+                studentName = student?.FullName ?? string.Empty,
                 w.CourseCode,
                 w.CourseName,
                 w.Reason,
@@ -100,8 +104,8 @@ public class WarningsController : ControllerBase
                 w.CreatedAt,
                 w.SeenByStudent,
                 w.CreatedByRole,
-                createdByCode = _db.Users.FirstOrDefault(u => u.Id == w.CreatedById)?.Username ?? string.Empty,
-                createdByName = _db.Users.FirstOrDefault(u => u.Id == w.CreatedById)?.FullName ?? string.Empty
+                createdByCode = users.TryGetValue(w.CreatedById, out var issuer) ? issuer.Username : string.Empty,
+                createdByName = issuer?.FullName ?? string.Empty
             })
             .ToList();
         return Ok(rows);

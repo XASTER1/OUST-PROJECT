@@ -33,6 +33,11 @@ public class FeesController : ControllerBase
         if (page < 1) page = 1;
         if (pageSize < 1) pageSize = 25;
         if (pageSize > 200) pageSize = 200;
+        // حالة الدفع بتتقرأ مرة واحدة في خريطة، بدل بحث في الشيت لكل طالب.
+        var statusById = _db.StudentFees
+            .GroupBy(f => f.StudentId)
+            .ToDictionary(g => g.Key, g => string.IsNullOrWhiteSpace(g.Last().Status) ? "Paid" : g.Last().Status);
+
         var rows = _db.Users
             .Where(u => u.Role == UserRole.Student)
             .Select(u => new { u.Id, u.Username, u.FullName, FacultyId = u.FacultyId })
@@ -43,7 +48,7 @@ public class FeesController : ControllerBase
                 code = u.Username,
                 fullName = u.FullName,
                 facultyId = u.FacultyId,
-                status = StatusOf(u.Id)
+                status = statusById.TryGetValue(u.Id, out var st) ? st : "Paid"
             });
 
         if (!string.IsNullOrWhiteSpace(q))
