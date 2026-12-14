@@ -183,6 +183,18 @@ app.Use(async (context, next) =>
 
 app.UseAuthorization();
 
+// ------- ردود الـAPI فيها بيانات مستخدم: ممنوع أي كاش -------
+app.Use(async (context, next) =>
+{
+    context.Response.OnStarting(() =>
+    {
+        if (context.Request.Path.StartsWithSegments("/api"))
+            context.Response.Headers["Cache-Control"] = "no-store, no-cache, must-revalidate";
+        return Task.CompletedTask;
+    });
+    await next();
+});
+
 // ------- KPIs: بنقيس كل طلب (زمن الاستجابة + الكود) وبنعرضها في /metrics -------
 app.Use(async (context, next) =>
 {
