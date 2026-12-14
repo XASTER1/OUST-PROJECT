@@ -123,6 +123,12 @@ public static class ExcelEntityMap
         .Col("Body", e => e.Body, (e, v) => e.Body = v ?? "")
         .Col("SentAt", e => CellValues.Text(e.SentAt), (e, v) => e.SentAt = CellValues.Date(v, DateTime.UtcNow));
 
+    public static SheetSpec<Room> Rooms() => new SheetSpec<Room>("Rooms", "tblRooms", "Id", e => e.Id, (e, v) => e.Id = v)
+        .Col("Id", e => CellValues.Text(e.Id), (e, v) => e.Id = CellValues.Int(v))
+        .Col("Name", e => e.Name, (e, v) => e.Name = v ?? "")
+        .Col("FacultyId", e => CellValues.Text(e.FacultyId), (e, v) => e.FacultyId = CellValues.IntOrNull(v))
+        .Col("Capacity", e => CellValues.Text(e.Capacity), (e, v) => e.Capacity = CellValues.Int(v, 50));
+
     public static SheetSpec<Exam> Exams() => new SheetSpec<Exam>("Exams", "tblExams", "Id", e => e.Id, (e, v) => e.Id = v)
         .Col("Id", e => CellValues.Text(e.Id), (e, v) => e.Id = CellValues.Int(v))
         .Col("FacultyId", e => CellValues.Text(e.FacultyId), (e, v) => e.FacultyId = CellValues.Int(v))
