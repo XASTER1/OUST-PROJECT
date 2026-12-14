@@ -113,6 +113,7 @@
       { id: 'grades', label: 'درجاتي', icon: 'chart' },
       { id: 'advisor', label: 'المستشار الذكي', icon: 'bot' },
       { id: 'attendance', label: 'الحضور والغياب', icon: 'calendar' },
+      { id: 'warnings', label: 'الإنذارات', icon: 'alert' },
       { id: 'chat', label: 'شات الطلاب', icon: 'chat' },
       { id: 'profile', label: 'حسابي', icon: 'user' }
     ],
@@ -138,6 +139,7 @@
       { id: 'dashboard', label: 'لوحة التحكم', icon: 'home' },
       { id: 'faculties', label: 'الكليات والفرق', icon: 'building' },
       { id: 'users', label: 'إدارة الحسابات', icon: 'users' },
+      { id: 'fees', label: 'المصاريف الدراسية', icon: 'chart' },
       { id: 'courses', label: 'المقررات', icon: 'book' },
       { id: 'exams', label: 'الامتحانات', icon: 'calendar' },
       { id: 'chat', label: 'الرومات', icon: 'chat' },
@@ -151,6 +153,8 @@
     schedule: ['الجدول الدراسي', 'مواعيد المحاضرات و Sections'],
     exams: ['جدول الامتحانات', 'مواعيد الامتحانات الرسمية'],
     grades: ['الدرجات', 'تفصيل الدرجات ومكوّنات كل مقرر'],
+    fees: ['المصاريف الدراسية', 'حالة سداد المصاريف لكل طالب'],
+    warnings: ['الإنذارات والرسوم', 'إنذاراتك الأكاديمية وحالة مصاريفك'],
     advisor: ['المستشار الذكي', 'شرح المواضيع واختيار المواد ومراجعة الجدول'],
     chat: ['الشات', 'رومات الكلية والفرقة'],
     users: ['إدارة الحسابات', 'إنشاء وحذف حسابات الطلاب والهيئة المعاونة'],
@@ -685,6 +689,110 @@
     });
     var rp = box.querySelector('#btn-roster-print');
     if (rp) rp.addEventListener('click', function () { window.print(); });
+  };
+
+  /* الأدمن: المصاريف الدراسية لكل الطلبة. مدفوع افتراضيًا، والتغيير بيتحفظ فورًا. */
+  VIEWS.fees = async function (root) {
+    var q = state.params.q || '';
+    var status = state.params.status || '';
+    var page = Number(state.params.page || 1);
+    var data = await Api.feesList({ q: q, status: status, page: page, pageSize: 50 });
+    var rows = data.rows || [];
+
+    var body = rows.map(function (r) {
+      var unpaid = r.status === 'Unpaid';
+      return '<tr><td class="mono small">' + esc(r.code) + '</td><td>' + esc(r.fullName) + '</td>' +
+        '<td><span class="badge ' + (unpaid ? 'badge-red' : 'badge-green') + '">' +
+        (unpaid ? 'غير مدفوع' : 'مدفوع') + '</span></td>' +
+        '<td class="num"><button class="btn btn-ghost btn-sm" data-fee="' + r.studentId +
+        '" data-next="' + (unpaid ? 'Paid' : 'Unpaid') + '">' +
+        (unpaid ? 'تسجيل مدفوع' : 'تسجيل غير مدفوع') + '</button></td></tr>';
+    }).join('');
+
+    root.innerHTML =
+      '<div class="card" style="margin-bottom:1rem"><div class="row" style="gap:.6rem;align-items:center">' +
+        '<input id="fee-q" class="input" style="max-width:280px" placeholder="كود الطالب أو اسمه" value="' + esc(q) + '">' +
+        '<select id="fee-status" class="input" style="max-width:200px">' +
+          '<option value="">كل الحالات</option>' +
+          '<option value="Paid"' + (status === 'Paid' ? ' selected' : '') + '>مدفوع</option>' +
+          '<option value="Unpaid"' + (status === 'Unpaid' ? ' selected' : '') + '>غير مدفوع</option>' +
+        '</select>' +
+        '<button class="btn btn-primary btn-sm" type="button" id="fee-search">بحث</button>' +
+        '<div class="row-end"><span class="badge badge-muted">' + nf(data.total) + ' طالب</span></div>' +
+      '</div></div>' +
+      '<div class="card"><div class="table-wrap"><table class="table"><thead><tr>' +
+        '<th>الكود</th><th>الطالب</th><th>الحالة</th><th></th></tr></thead><tbody>' + body +
+      '</tbody></table></div>' +
+      '<div class="row-end" style="margin-top:.8rem">' +
+        '<span class="small muted">صفحة ' + data.page + ' من ' + data.pages + '</span>' +
+        '<button class="btn btn-ghost btn-sm" id="fee-prev"' + (data.page <= 1 ? ' disabled' : '') + '>السابق</button>' +
+        '<button class="btn btn-ghost btn-sm" id="fee-next"' + (data.page >= data.pages ? ' disabled' : '') + '>التالي</button>' +
+      '</div></div>';
+
+    function go(params) {
+      navigate('fees', { q: q, status: status, page: page, ...params }, true);
+    }
+    root.querySelector('#fee-search').addEventListener('click', function () {
+      go({ q: root.querySelector('#fee-q').value.trim(), page: 1 });
+    });
+    root.querySelector('#fee-status').addEventListener('change', function (e) {
+      go({ status: e.target.value, page: 1 });
+    });
+    var prev = root.querySelector('#fee-prev');
+    var next = root.querySelector('#fee-next');
+    if (prev) prev.addEventListener('click', function () { go({ page: page - 1 }); });
+    if (next) next.addEventListener('click', function () { go({ page: page + 1 }); });
+
+    root.querySelectorAll('button[data-fee]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        btn.disabled = true;
+        Api.setFee(btn.getAttribute('data-fee'), btn.getAttribute('data-next')).then(function () {
+          toast('تم تحديث حالة المصاريف.', 'success');
+          go({ page: page });
+        }).catch(function (e) {
+          btn.disabled = false;
+          toast(e.message || 'تعذّر التحديث.', 'error');
+        });
+      });
+    });
+  };
+
+  /* الطالب: إنذاراته الأكاديمية وحالة مصاريفه وإشعاراته. */
+  VIEWS.warnings = async function (root) {
+    var fees = await Api.myFees();
+    var warnings = await Api.myWarnings();
+    var unpaid = fees.status === 'Unpaid';
+
+    var noticeRows = (fees.notices || []).map(function (n) {
+      return '<li><div><strong>' + esc(n.title) + '</strong>' +
+        '<div class="small">' + esc(n.body) + '</div></div>' +
+        '<span class="badge ' + (n.readAt ? 'badge-muted' : 'badge-gold') + '">' +
+        (n.readAt ? 'مقروء' : 'جديد') + '</span></li>';
+    }).join('');
+
+    var warningRows = warnings.length
+      ? warnings.map(function (w) {
+          var reason = w.reason === 'Attendance' ? 'بسبب الحضور' : 'بسبب نتائج ضعيفة';
+          return '<tr><td class="mono small">' + esc(w.courseCode) + '</td><td>' + esc(w.courseName) + '</td>' +
+            '<td>' + reason + '</td><td>' + esc(w.note || '') + '</td>' +
+            '<td class="small">' + esc(String(w.createdAt || '').slice(0, 10)) + '</td></tr>';
+        }).join('')
+      : '<tr><td colspan="5" class="empty">لا توجد إنذارات.</td></tr>';
+
+    root.innerHTML =
+      '<div class="stat-grid">' +
+        '<div class="stat"><div class="stat-label">حالة المصاريف</div>' +
+          '<div class="stat-value">' + (unpaid ? 'غير مدفوع' : 'مدفوع') + '</div></div>' +
+        '<div class="stat"><div class="stat-label">عدد الإنذارات</div>' +
+          '<div class="stat-value">' + nf(warnings.length) + '</div></div>' +
+      '</div>' +
+      (unpaid ? '<div class="notice notice-warn" style="margin:1rem 0">مصاريفك الدراسية لسه متسددتش. يرجى التوجه للكلية لدفع المصاريف.</div>' : '') +
+      '<div class="card" style="margin:1rem 0"><div class="card-head"><h3>الإنذارات الأكاديمية</h3></div>' +
+        '<div class="table-wrap"><table class="table"><thead><tr><th>المادة</th><th>اسم المادة</th><th>السبب</th><th>ملاحظة</th><th>التاريخ</th></tr></thead>' +
+        '<tbody>' + warningRows + '</tbody></table></div></div>' +
+      '<div class="card"><div class="card-head"><h3>الإشعارات</h3></div>' +
+        (noticeRows ? '<ul class="list">' + noticeRows + '</ul>' : '<div class="empty">لا توجد إشعارات.</div>') +
+      '</div>';
   };
 
   VIEWS.users = async function (root) {

@@ -833,6 +833,31 @@
         ? request('/api/grades', { method: 'POST', body: { enrollmentId: enrollmentId, componentId: componentId, score: score } })
         : Demo.saveGrade(enrollmentId, componentId, score);
     },
+    feesList: function (query) {
+      if (this.mode !== 'api') return Promise.resolve({ total: 0, page: 1, pages: 1, rows: [] });
+      var qs = [];
+      Object.keys(query || {}).forEach(function (k) {
+        if (query[k] !== undefined && query[k] !== null && query[k] !== '') {
+          qs.push(encodeURIComponent(k) + '=' + encodeURIComponent(query[k]));
+        }
+      });
+      return request('/api/fees' + (qs.length ? '?' + qs.join('&') : ''));
+    },
+    setFee: function (studentId, status) {
+      return request('/api/fees', { method: 'POST', body: { studentId: studentId, status: status } });
+    },
+    myFees: function () {
+      return request('/api/fees/mine');
+    },
+    myWarnings: function () {
+      return request('/api/warnings/mine');
+    },
+    createWarning: function (payload) {
+      return request('/api/warnings', { method: 'POST', body: payload });
+    },
+    myCourses: function () {
+      return this.mode === 'api' ? request('/api/courses') : Demo.courses();
+    },
     students: function (query) {
       if (this.mode !== 'api') return Demo.students(query);
       var qs = [];
