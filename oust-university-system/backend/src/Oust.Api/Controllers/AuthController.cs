@@ -104,8 +104,9 @@ public class AuthController : ControllerBase
             user.Id, user.Username, user.FullName, user.Role.ToString(),
             user.FacultyId, user.LevelId, DateTime.UtcNow));
 
-        await _db.SaveChangesAsync();
-
+        // ملاحظة أداء: ما بنستناش حفظ الملف هنا. الحفظ بيعاد كتابة الـworkbook كله (19 ميجا)
+        // تحت قفل واحد، فلو 150 مستخدم دخلوا في نفس اللحظة كل واحد كان بيستنى دوره في الحفظ.
+        // الصف بقى في الذاكرة، والحفظ التلقائي بياخده في دورته الجاية (كل ثانيتين).
         return Ok(new LoginResponse
         {
             Token = token.Token,

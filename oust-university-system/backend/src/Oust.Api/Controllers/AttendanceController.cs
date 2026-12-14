@@ -206,6 +206,11 @@ public class AttendanceController : ControllerBase
         var section = _db.Sections.FirstOrDefault(s => s.Id == enrollment.SectionId);
         if (section == null) return NotFound(new { message = "السكشن غير موجود." });
 
+        // النوع لازم يكون معروف: مفيش تحويل صامت لقيمة تانية
+        if (!string.Equals(request.Kind, "Lecture", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(request.Kind, "Section", StringComparison.OrdinalIgnoreCase))
+            return BadRequest(new { message = "نوع الحضور لازم يكون Lecture أو Section." });
+
         var kind = string.Equals(request.Kind, "Lecture", StringComparison.OrdinalIgnoreCase) ? "Lecture" : "Section";
 
         if (role == UserRole.Doctor)
@@ -223,9 +228,9 @@ public class AttendanceController : ControllerBase
                 return Forbid();
         }
 
-        var status = Enum.TryParse<AttendanceStatus>(request.Status ?? "Absent", true, out var parsed)
-            ? parsed
-            : AttendanceStatus.Absent;
+        if (!Enum.TryParse<AttendanceStatus>(request.Status, true, out var parsed) || !Enum.IsDefined(parsed))
+            return BadRequest(new { message = "حالة الحضور لازم تكون Present أو Absent أو Excused." });
+        var status = parsed;
 
         var refId = kind == "Lecture" ? section.LectureId : section.Id;
 
@@ -280,6 +285,10 @@ public class AttendanceController : ControllerBase
 
         var userId = User.GetUserId();
         var role = User.GetRole();
+        if (!string.Equals(request.Kind, "Lecture", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(request.Kind, "Section", StringComparison.OrdinalIgnoreCase))
+            return BadRequest(new { message = "نوع الحضور لازم يكون Lecture أو Section." });
+
         var kind = string.Equals(request.Kind, "Lecture", StringComparison.OrdinalIgnoreCase) ? "Lecture" : "Section";
         var saved = 0;
         var skipped = 0;
@@ -296,9 +305,9 @@ public class AttendanceController : ControllerBase
                 : kind == "Section" && section.TaId == userId;
             if (!allowed) { skipped++; continue; }
 
-            var status = Enum.TryParse<AttendanceStatus>(item.Status ?? "Absent", true, out var parsed)
-                ? parsed
-                : AttendanceStatus.Absent;
+            if (!Enum.TryParse<AttendanceStatus>(item.Status, true, out var parsed) || !Enum.IsDefined(parsed))
+                return BadRequest(new { message = "حالة الحضور لازم تكون Present أو Absent أو Excused." });
+            var status = parsed;
             var refId = kind == "Lecture" ? section.LectureId : section.Id;
             var date = item.SessionDate.Date;
 
