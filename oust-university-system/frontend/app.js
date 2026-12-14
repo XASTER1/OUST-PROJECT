@@ -948,9 +948,13 @@
       '<div class="field"><label for="ex-date">التاريخ (يوم/شهر/سنة)</label><input id="ex-date" class="input" type="text" inputmode="numeric" placeholder="15/01/2027" style="width:9rem"></div>' +
       '<div class="field"><label for="ex-start">من</label><input id="ex-start" class="input" type="text" inputmode="numeric" value="09:00" style="width:5rem"></div>' +
       '<div class="field"><label for="ex-end">إلى</label><input id="ex-end" class="input" type="text" inputmode="numeric" value="11:00" style="width:5rem"></div>' +
-      '<div class="field"><label for="ex-room">القاعة</label><select id="ex-room" class="input"></select></div>' +
+      '<div class="field"><label for="ex-room">القاعات (اختار أكتر من واحدة لو الفرقة أكبر من قاعة)</label>' +
+      '<select id="ex-room" class="input" multiple size="6" style="min-width:14rem"></select></div>' +
       '<button class="btn btn-primary" type="button" id="ex-add">إضافة</button></div>' +
       '<p id="ex-msg" class="form-error" hidden></p></div>' +
+      '<div class="card"><div class="card-head"><h3>حاسبة السعة</h3>' +
+      '<span class="small muted">الحد الأقصى للقاعة 100 طالب</span></div>' +
+      '<div id="ex-cap" class="small">جارٍ الحساب…</div></div>' +
       '<div class="card"><div class="card-head"><h3>الجدول المسجّل</h3><span id="ex-count" class="badge badge-muted"></span></div>' +
       '<div id="ex-list" class="muted">جارٍ التحميل…</div></div>';
 
@@ -960,15 +964,59 @@
     roomNote.style.marginTop = '.3rem';
     roomSel.parentNode.appendChild(roomNote);
 
+    var roomCap = {};
+    var roomTotal = 0;
+    function roomsWord(n) { return n === 1 ? 'قاعة' : 'قاعات'; }
+
+    function pickedRooms() {
+      return Array.prototype.slice.call(roomSel.options).filter(function (o) { return o.selected; });
+    }
+
     function paintRooms(list, filtered) {
-      var keep = roomSel.value;
+      var keep = pickedRooms().map(function (o) { return o.value; });
+      roomCap = {};
+      list.forEach(function (r) { roomCap[r.name] = r.capacity; });
       roomSel.innerHTML = list.map(function (r) {
         return '<option value="' + esc(r.name) + '">' + esc(r.name) + ' — ' + nf(r.capacity) + ' طالب</option>';
       }).join('') || '<option value="">لا توجد قاعة متاحة</option>';
-      if (keep && list.some(function (r) { return r.name === keep; })) roomSel.value = keep;
-      roomNote.textContent = filtered
-        ? 'قاعات الكلية الفاضية في التاريخ والوقت المحددين (' + nf(list.length) + ').'
-        : 'كل قاعات الكلية (' + nf(list.length) + ') — الفلترة بالتاريخ والوقت تبدأ بعد ما تدخلهم.';
+      Array.prototype.slice.call(roomSel.options).forEach(function (o) {
+        if (keep.indexOf(o.value) >= 0) o.selected = true;
+      });
+      roomTotal = list.length;
+      paintRoomNote(filtered);
+    }
+
+    function paintRoomNote(filtered) {
+      var picked = pickedRooms();
+      var cap = picked.reduce(function (a, o) { return a + (roomCap[o.value] || 0); }, 0);
+      var head = filtered
+        ? 'قاعات الكلية الفاضية في التاريخ والوقت المحددين (' + nf(roomTotal) + ').'
+        : 'كل قاعات الكلية (' + nf(roomTotal) + ') — الفلترة بالتاريخ والوقت تبدأ بعد ما تدخلهم.';
+      var tail = picked.length
+        ? ' المختار: ' + nf(picked.length) + ' ' + roomsWord(picked.length) + ' — سعة إجمالية ' + nf(cap) + ' طالب.'
+        : ' لسه مختارش قاعة.';
+      roomNote.textContent = head + tail;
+    }
+
+    async function refreshCapacity() {
+      var f = currentFaculty(); var l = currentLevel();
+      var box = root.querySelector('#ex-cap');
+      if (!box) return;
+      if (!f || !l) { box.textContent = 'اختر الكلية والفرقة.'; return; }
+      var d = root.querySelector('#ex-date').value.trim();
+      var s1 = root.querySelector('#ex-start').value.trim();
+      var e1 = root.querySelector('#ex-end').value.trim();
+      try {
+        var c = await Api.examCapacity({ facultyId: f.id, level: l.number, date: d, start: s1, end: e1 });
+        var lines = [];
+        lines.push('<div><strong>' + nf(c.students) + '</strong> طالب في ' + esc(l.nameAr) + '.</div>');
+        lines.push('<div>المطلوب: <strong>' + nf(c.roomsAt50) + '</strong> ' + roomsWord(c.roomsAt50) + ' على 50 طالب، أو <strong>' + nf(c.roomsAt100) + '</strong> ' + roomsWord(c.roomsAt100) + ' على 100 طالب.</div>');
+        lines.push('<div>' + (c.filtered
+          ? 'القاعات الفاضية في الفترة المختارة: <strong>' + nf(c.roomsFree) + '</strong> من ' + nf(c.roomsTotal) + '.'
+          : 'كل قاعات الكلية: <strong>' + nf(c.roomsTotal) + '</strong> — الفلترة تبدأ بعد ما تدخل التاريخ والوقت.') + '</div>');
+        box.innerHTML = lines.join('');
+        paintRoomNote(!!c.filtered);
+      } catch (e) { box.textContent = 'تعذّر حساب السعة.'; }
     }
 
     async function refreshRooms() {
@@ -1034,13 +1082,15 @@
       });
     }
 
+    roomSel.addEventListener('change', function () { paintRoomNote(true); });
+
     ['#ex-date', '#ex-start', '#ex-end'].forEach(function (sel) {
-      root.querySelector(sel).addEventListener('change', refreshRooms);
-      root.querySelector(sel).addEventListener('blur', refreshRooms);
+      root.querySelector(sel).addEventListener('change', function () { refreshRooms(); refreshCapacity(); });
+      root.querySelector(sel).addEventListener('blur', function () { refreshRooms(); refreshCapacity(); });
     });
 
-    facSel.addEventListener('change', function () { fillLevels(); fillCourses(); refreshRooms(); loadList(); });
-    levelSel.addEventListener('change', function () { fillCourses(); loadList(); });
+    facSel.addEventListener('change', function () { fillLevels(); fillCourses(); refreshRooms(); refreshCapacity(); loadList(); });
+    levelSel.addEventListener('change', function () { fillCourses(); refreshCapacity(); loadList(); });
     semSel.addEventListener('change', loadList);
 
     root.querySelector('#ex-add').addEventListener('click', async function () {
@@ -1057,15 +1107,16 @@
           date: root.querySelector('#ex-date').value,
           startTime: root.querySelector('#ex-start').value,
           endTime: root.querySelector('#ex-end').value,
-          room: roomSel.value
+          rooms: pickedRooms().map(function (o) { return o.value; })
         });
         toast('تمت إضافة الامتحان');
         await loadList();
         await refreshRooms();
+        await refreshCapacity();
       } catch (e) { msg.textContent = e.message || 'تعذّرت الإضافة.'; msg.hidden = false; }
     });
 
-    fillLevels(); fillCourses(); await refreshRooms(); await loadList();
+    fillLevels(); fillCourses(); await refreshRooms(); await refreshCapacity(); await loadList();
   }
 
   VIEWS.chat = async function (root) {

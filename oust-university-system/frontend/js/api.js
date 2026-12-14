@@ -889,6 +889,16 @@
     lecturesMine: function () {
       return this.mode === 'api' ? request('/api/lectures/mine') : Promise.resolve([]);
     },
+    examCapacity: function (opts) {
+      if (this.mode !== 'api') return Promise.resolve({ students: 0, roomsAt50: 0, roomsAt100: 0, roomsFree: 0 });
+      var parts = ['facultyId=' + encodeURIComponent(opts.facultyId), 'level=' + encodeURIComponent(opts.level)];
+      if (opts.date && opts.start && opts.end) {
+        parts.push('date=' + encodeURIComponent(opts.date));
+        parts.push('start=' + encodeURIComponent(opts.start));
+        parts.push('end=' + encodeURIComponent(opts.end));
+      }
+      return request('/api/exams/capacity?' + parts.join('&'));
+    },
     examRooms: function (opts) {
       if (this.mode !== 'api') return Promise.resolve({ rooms: [], count: 0, filtered: false });
       var parts = [];
