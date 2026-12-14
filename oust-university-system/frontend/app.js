@@ -589,10 +589,12 @@
     var visible = defaultFaculty === 'all'
       ? secs
       : secs.filter(function (s) { return String(courseFaculty[s.courseCode]) === defaultFaculty; });
-    if (!visible.length) visible = secs; // ما يفتحش على قايمة فاضية أبدًا
+    // كلية مفيهاش سكاشن للمستخدم: ما نكسرش الشاشة، نقولها ونخلي الخانة شغالة
+    var emptyFaculty = !visible.length;
+    if (emptyFaculty) visible = secs;
 
-    var activeId = state.params.sectionId || visible[0].id;
-    if (!visible.some(function (s) { return String(s.id) === String(activeId); })) activeId = visible[0].id;
+    var activeId = state.params.sectionId || (visible[0] && visible[0].id) || '';
+    if (!visible.some(function (s) { return String(s.id) === String(activeId); })) activeId = visible[0] && visible[0].id || '';
 
     // تجميع بالقايمة: المحاضرة فوق، وتحتها سكاشنها
     var groups = [];
@@ -612,8 +614,11 @@
         (head.lectureDay ? ' · محاضرة ' + head.lectureDay + ' ' + head.lectureStartTime : '');
       return '<optgroup label="' + esc(lectureLabel) + '">' +
         g.items.map(function (s) {
+          // كود المقرر واسمه كمان، عشان سكشنين لمقررين مختلفين في نفس الساعة ما يتلخبطوش
+          var text = s.courseCode + (s.courseName ? ' — ' + s.courseName : '') +
+            ' · سكشن ' + s.day + ' ' + s.startTime + (s.room ? ' · قاعة ' + s.room : '');
           return '<option value="' + s.id + '"' + (String(s.id) === String(activeId) ? ' selected' : '') + '>' +
-            esc('سكشن ' + s.day + ' ' + s.startTime + (s.room ? ' · قاعة ' + s.room : '')) + '</option>';
+            esc(text) + '</option>';
         }).join('') + '</optgroup>';
     }).join('');
 
@@ -638,6 +643,13 @@
     root.querySelector('#sec-select').addEventListener('change', function (e) {
       navigate('grades', { facultyId: defaultFaculty, sectionId: e.target.value }, true);
     });
+
+    if (emptyFaculty || !activeId) {
+      root.querySelector('#roster-count').textContent = '0 طالب';
+      root.querySelector('#roster-box').innerHTML = '<div class="card empty"><h3>مفيش سكاشن في الكلية دي</h3>' +
+        '<p class="small muted">اختار كلية تانية أو «كل الكليات».</p></div>';
+      return;
+    }
 
     var data = await Api.roster(activeId);
     var box = root.querySelector('#roster-box');
