@@ -225,6 +225,14 @@
       return delay(secs);
     },
 
+    gradesSummary: function () {
+      var items = this.grades();
+      return items.then(function (list) {
+        var avg = list.length ? list.reduce(function (s, i) { return s + i.percent; }, 0) / list.length : 0;
+        return { courses: list.length, credits: list.reduce(function (s, i) { return s + i.creditHours; }, 0), average: Math.round(avg * 10) / 10, letter: global.DemoData.gradePoint(avg).letter };
+      });
+    },
+
     grades: function () {
       var u = currentUser;
       return delay(demoStudentSummary(u.id).items);
@@ -781,6 +789,9 @@
     myCourses: function () { return this.mode === 'api' ? request('/api/enrollments/mine') : Demo.myCourses(); },
     schedule: function () { return this.mode === 'api' ? request('/api/sections/mine') : Demo.schedule(); },
     grades: function () { return this.mode === 'api' ? request('/api/grades/mine') : Demo.grades(); },
+    gradesSummary: function () {
+      return this.mode === 'api' ? request('/api/grades/summary') : Demo.gradesSummary();
+    },
     roster: function (sectionId) {
       return this.mode === 'api' ? request('/api/sections/' + sectionId + '/roster') : Demo.roster(sectionId);
     },
