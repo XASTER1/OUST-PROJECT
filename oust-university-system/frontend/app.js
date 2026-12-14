@@ -1128,6 +1128,8 @@
       }).join('');
 
       var pending = Object.keys(staged).length;
+      // الحضور المحفوظ فعلاً للجلسة دي (بيتراجع بس اللي اتحفظ، مش اللي لسه staged)
+      var saved = (data.rows || []).filter(function (r) { return r.sessionStatus; }).length;
       var toolbar = '<div class="row" style="gap:.5rem;align-items:center;margin-bottom:.7rem">' +
         '<button class="btn btn-ghost btn-sm" type="button" data-bulk="Present">الكل حاضر</button>' +
         '<button class="btn btn-ghost btn-sm" type="button" data-bulk="Absent">الكل غائب</button>' +
@@ -1136,6 +1138,7 @@
             '<button class="btn btn-primary btn-sm" type="button" id="bulk-save">حفظ التغييرات</button>' +
             '<button class="btn btn-ghost btn-sm" type="button" id="bulk-undo">تراجع</button>'
           : '<span class="small muted">الزر الجماعي بيعلّم الكل، ولسه بيتحفظ لحد ما تدوس حفظ.</span>') +
+        (saved ? '<button class="btn btn-ghost btn-sm" type="button" id="bulk-undo-saved">تراجع عن التسجيل</button>' : '') +
         '</div>';
 
       body.innerHTML = toolbar + '<div class="table-wrap"><table class="table"><thead><tr>' +
@@ -1189,6 +1192,26 @@
         } catch (e) {
           toast(e.message || 'تعذّر حفظ الحضور', 'danger');
           saveBtn.disabled = false;
+        }
+      });
+
+      var undoSaved = body.querySelector('#bulk-undo-saved');
+      if (undoSaved) undoSaved.addEventListener('click', async function () {
+        var label = select.options[select.selectedIndex] ? select.options[select.selectedIndex].textContent : '';
+        var today = new Date().toISOString().slice(0, 10);
+        var msg = 'سيتم حذف الحضور المحفوظ لـ ' + nf(saved) + ' طالب في ' + label + ' بتاريخ ' + today + '. متأكد؟';
+        if (!window.confirm(msg)) return;
+        undoSaved.disabled = true;
+        try {
+          var res = await Api.undoAttendance({
+            kind: state.user.role === 'Doctor' ? 'Lecture' : 'Section',
+            refId: Number(select.value)
+          });
+          toast('تم التراجع عن تسجيل ' + nf(res.removed || 0) + ' طالب');
+          await loadSection();
+        } catch (e) {
+          toast(e.message || 'تعذّر التراجع عن التسجيل', 'danger');
+          undoSaved.disabled = false;
         }
       });
 
