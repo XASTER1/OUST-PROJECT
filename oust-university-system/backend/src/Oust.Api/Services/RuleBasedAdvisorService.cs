@@ -304,7 +304,7 @@ public class RuleBasedAdvisorService : IAiAdvisorService
         var weakest = ordered[0];
         var strongest = ordered[^1];
 
-        reply.Bullets.Add($"متوسطك الحالي: {average:F1}% ({GradeCalculator.Letter(average).Letter}).");
+        reply.Bullets.Add($"متوسطك الحالي: {average:F1}% ({FacultyScale.Grade(average, context.FacultyCode).Letter}).");
         reply.Bullets.Add($"أقوى مقرر: {strongest.CourseName} — {strongest.Percent:F1}%");
         reply.Bullets.Add($"أضعف مقرر: {weakest.CourseName} — {weakest.Percent:F1}% — ده أولوية المذاكرة.");
         reply.Bullets.Add("خطة عملية: 4 جلسات أسبوعيًا للمقرر الأضعف (45 دقيقة لكل جلسة)، وراجع مكوّن الامتحان النهائي لأنه 60% من الدرجة.");

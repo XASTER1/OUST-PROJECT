@@ -20,6 +20,7 @@ public class AdvisorContext
     public string StudentName { get; set; } = string.Empty;
     public int LevelNumber { get; set; } = 1;
     public string FacultyName { get; set; } = string.Empty;
+    public string FacultyCode { get; set; } = string.Empty;
     public int MaxCreditHours { get; set; } = 18;
     public List<AdvisorCourse> Courses { get; set; } = new();
     public List<string> EnrolledCodes { get; set; } = new();

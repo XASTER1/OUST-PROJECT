@@ -18,13 +18,13 @@ public static class FacultyScale
         new(62.5m, "D+", 2.2m), new(60m, "D", 2.0m), new(0m, "F", 0.0m)
     };
 
-    /// <summary>كلية الحاسبات والذكاء الاصطناعي وكلية الهندسة — النجاح من 60%، وD من 60 إلى أقل من 64 بنقاط 0.0.</summary>
+    /// <summary>كلية الحاسبات والذكاء الاصطناعي وكلية الهندسة — النجاح من 60% (هندسة ص.81، حاسبات ص.36).</summary>
     private static readonly Band[] ComputersAndEngineering =
     {
-        new(97m, "A+", 4.0m), new(93m, "A", 3.7m), new(89m, "A-", 3.3m),
-        new(84m, "B+", 3.0m), new(80m, "B", 2.7m), new(76m, "B-", 2.3m),
-        new(73m, "C+", 2.0m), new(70m, "C", 1.7m), new(67m, "C-", 1.3m),
-        new(64m, "D+", 1.0m), new(60m, "D", 0.0m), new(0m, "F", 0.0m)
+        new(97m, "A+", 4.0m), new(93m, "A", 4.0m), new(89m, "A-", 3.7m),
+        new(84m, "B+", 3.3m), new(80m, "B", 3.0m), new(76m, "B-", 2.7m),
+        new(73m, "C+", 2.3m), new(70m, "C", 2.0m), new(67m, "C-", 1.7m),
+        new(64m, "D+", 1.3m), new(60m, "D", 1.0m), new(0m, "F", 0.0m)
     };
 
     /// <summary>كلية الإدارة وريادة الأعمال — النجاح من 50% لا 60%.</summary>

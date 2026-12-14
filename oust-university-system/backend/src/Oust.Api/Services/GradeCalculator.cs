@@ -43,16 +43,4 @@ public static class GradeCalculator
             Points = points
         };
     }
-
-    public static (string Letter, decimal Points) Letter(decimal percent) => percent switch
-    {
-        >= 90m => ("A", 4.0m),
-        >= 85m => ("A-", 3.7m),
-        >= 80m => ("B+", 3.3m),
-        >= 75m => ("B", 3.0m),
-        >= 70m => ("C+", 2.7m),
-        >= 65m => ("C", 2.3m),
-        >= 60m => ("D", 2.0m),
-        _ => ("F", 0.0m)
-    };
 }
