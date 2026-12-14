@@ -1631,8 +1631,7 @@
             '<dt>الفرقة</dt><dd>' + esc(u.levelName || '—') + '</dd>' +
             '<dt>البريد</dt><dd class="small">' + esc(u.email || '—') + '</dd>' +
           '</dl>' +
-          '<div class="notice notice-info" style="margin-top:1rem">وضع التشغيل الحالي: <strong>' +
-            (Api.isDemo() ? 'بيانات تجريبية محلية' : 'متصل بخادم ' + esc(Api.base)) + '</strong></div>' +
+
         '</div>' +
         '<div class="card"><div class="card-head"><h3>كلمة المرور</h3></div>' +
           '' +
