@@ -953,11 +953,6 @@
       '<div class="field"><label for="ex-room">القاعة</label><select id="ex-room" class="input"></select></div>' +
       '<button class="btn btn-primary" type="button" id="ex-add">إضافة</button></div>' +
       '<p id="ex-msg" class="form-error" hidden></p></div>' +
-      '<div class="card"><div class="card-head"><h3>إدخال جماعي</h3>' +
-      '<span class="small muted">سطر لكل امتحان: كود المقرر، النوع، التاريخ (يوم/شهر/سنة)، من، إلى، القاعة — بتاب أو فاصلة</span></div>' +
-      '<textarea id="ex-bulk" class="input" rows="6" style="width:100%;font-family:monospace" placeholder="CS111&#9;Final&#9;15/01/2027&#9;09:00&#9;11:00&#9;C1-101"></textarea>' +
-      '<div class="row" style="margin-top:.6rem"><button class="btn btn-primary" type="button" id="ex-bulk-go">تحليل وإضافة</button></div>' +
-      '<p id="ex-bulk-msg" class="form-error" hidden></p></div>' +
       '<div class="card"><div class="card-head"><h3>الجدول المسجّل</h3><span id="ex-count" class="badge badge-muted"></span></div>' +
       '<div id="ex-list" class="muted">جارٍ التحميل…</div></div>';
 
@@ -1070,26 +1065,6 @@
         await loadList();
         await refreshRooms();
       } catch (e) { msg.textContent = e.message || 'تعذّرت الإضافة.'; msg.hidden = false; }
-    });
-
-    root.querySelector('#ex-bulk-go').addEventListener('click', async function () {
-      var f = currentFaculty(); var l = currentLevel();
-      var msg = root.querySelector('#ex-bulk-msg');
-      msg.hidden = true;
-      try {
-        var res = await Api.bulkExams({
-          facultyId: f.id, level: l.number, semester: semSel.value,
-          text: root.querySelector('#ex-bulk').value
-        });
-        if (res.skipped) {
-          msg.textContent = 'أُضيف ' + nf(res.added) + ' واترفض ' + nf(res.skipped) + ': ' +
-            (res.errors || []).map(function (x) { return x.message; }).join(' | ');
-          msg.hidden = false;
-        } else {
-          toast('تمت إضافة ' + nf(res.added) + ' امتحان');
-        }
-        await loadList();
-      } catch (e) { msg.textContent = e.message || 'تعذّر التحليل.'; msg.hidden = false; }
     });
 
     fillLevels(); fillCourses(); await loadList();
