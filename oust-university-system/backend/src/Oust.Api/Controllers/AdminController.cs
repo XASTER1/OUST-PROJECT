@@ -18,6 +18,7 @@ namespace Oust.Api.Controllers;
 [Authorize(Roles = "Admin")]
 public class AdminController : ControllerBase
 {
+    private const string CurrentSemester = "خريف 2026";
     private readonly ExcelDataContext _db;
     private readonly PasswordService _passwords;
     private readonly SessionDirectory _sessions;
@@ -77,6 +78,7 @@ public class AdminController : ControllerBase
         if (levelId.HasValue) query = query.Where(u => u.LevelId == levelId.Value);
 
         var total = await query.CountAsync();
+        var gpaIndex = GpaIndex.Build(_db, CurrentSemester);
         var rows = await query
             .OrderBy(u => u.Id)
             .Skip((page - 1) * pageSize)
@@ -95,6 +97,10 @@ public class AdminController : ControllerBase
                 Gpa = u.Gpa
             })
             .ToListAsync();
+
+        // المعدل المعروض هو المحسوب من الدرجات، مش العمود المخزّن.
+        foreach (var row in rows)
+            if (gpaIndex.TryGetValue(row.Id, out var computed)) row.Gpa = (double)computed;
 
         return Ok(new PagedUsersDto { Total = total, Page = page, PageSize = pageSize, Rows = rows });
     }
@@ -495,6 +501,7 @@ public class AdminController : ControllerBase
     public async Task<IActionResult> SortedByGpa([FromQuery] int take = 50, [FromQuery] int? facultyId = null)
     {
         if (take < 1 || take > 500) take = 50;
+        var gpaIndex = GpaIndex.Build(_db, CurrentSemester);
 
         var query = _db.Users
             .Where(u => u.Role == UserRole.Student);
@@ -502,7 +509,9 @@ public class AdminController : ControllerBase
 
         var students = await query.ToListAsync();
         var array = students.ToArray();
-        var stats = SortAlgorithms.MergeSort(array, (a, b) => b.Gpa.CompareTo(a.Gpa)); // تنازلي
+        var stats = SortAlgorithms.MergeSort(array, (a, b) =>
+            (gpaIndex.TryGetValue(b.Id, out var gb) ? gb : 0m)
+            .CompareTo(gpaIndex.TryGetValue(a.Id, out var ga) ? ga : 0m)); // تنازلي بالمعدل المحسوب
 
         return Ok(new
         {
@@ -527,7 +536,7 @@ public class AdminController : ControllerBase
                 LevelId = u.LevelId,
                 LevelNumber = u.Level != null ? u.Level.Number : (int?)null,
                 Active = u.IsActive,
-                Gpa = u.Gpa
+                Gpa = gpaIndex.TryGetValue(u.Id, out var g1) ? (double)g1 : u.Gpa
             })
         });
     }
@@ -574,7 +583,8 @@ public class AdminController : ControllerBase
                     LevelId = student.LevelId,
                     LevelNumber = student.Level != null ? student.Level.Number : (int?)null,
                     Active = student.IsActive,
-                    Gpa = student.Gpa
+                    Gpa = GpaIndex.Build(_db, CurrentSemester)
+                        .TryGetValue(student.Id, out var computedGpa) ? (double)computedGpa : student.Gpa
                 };
             }
         }
