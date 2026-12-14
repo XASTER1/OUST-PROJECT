@@ -613,7 +613,7 @@
       return '<optgroup label="' + esc(lectureLabel) + '">' +
         g.items.map(function (s) {
           return '<option value="' + s.id + '"' + (String(s.id) === String(activeId) ? ' selected' : '') + '>' +
-            esc('سكشن ' + s.day + ' ' + s.startTime) + '</option>';
+            esc('سكشن ' + s.day + ' ' + s.startTime + (s.room ? ' · قاعة ' + s.room : '')) + '</option>';
         }).join('') + '</optgroup>';
     }).join('');
 
@@ -1067,7 +1067,9 @@
     var options = mine.map(function (s) {
       // المحاضرة للدكتور والسكشن للمعيد، وكل سطر بيقول يومه وساعته وتبع أنهي كلية.
       var when = [s.day, s.startTime].filter(Boolean).join(' ');
-      var kind = (isDoctor ? 'محاضرة' : 'سكشن') + (when ? ' ' + when : '');
+      // القاعة بتميّز سكشنين لنفس المقرر في نفس اليوم والساعة
+      var where = s.room ? ' · قاعة ' + s.room : '';
+      var kind = (isDoctor ? 'محاضرة' : 'سكشن') + (when ? ' ' + when : '') + where;
       var name = s.courseName ? ' — ' + s.courseName : '';
       var fac = facultyOf[s.courseCode] ? ' · ' + facultyOf[s.courseCode] : '';
       return '<option value="' + s.id + '">' + esc(s.courseCode + name + fac + ' · ' + kind) + '</option>';
