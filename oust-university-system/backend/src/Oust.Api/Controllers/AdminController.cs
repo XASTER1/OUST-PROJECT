@@ -206,10 +206,20 @@ public class AdminController : ControllerBase
         };
 
         var sections = _db.Sections.Items.ToList();
+        var computersFacultyId = _db.Faculties.Items
+            .Where(f => string.Equals(f.Code, "CS", StringComparison.OrdinalIgnoreCase))
+            .Select(f => (int?)f.Id)
+            .FirstOrDefault();
+
         var lectures = _db.Lectures.Items.ToDictionary(l => l.Id);
         var studentsBySection = _db.Enrollments.Items
             .GroupBy(e => e.SectionId)
             .ToDictionary(g => g.Key, g => g.Select(e => e.StudentId).Distinct().ToList());
+
+        var hallPool = new List<string>();
+        foreach (var building in new[] { "C1", "C2", "C3" })
+            for (var n = 1; n <= 20; n++)
+                hallPool.Add($"{building}-3{n:00}");
 
         var before = sections.GroupBy(s => s.Day).ToDictionary(g => g.Key, g => g.Count());
 
@@ -217,6 +227,28 @@ public class AdminController : ControllerBase
         var studentBusy = new HashSet<string>();
         foreach (var lecture in lectures.Values)
             roomBusy.Add($"{lecture.Room}|{lecture.Day}|{lecture.StartTime}");
+
+        // مدرجات كلية الحاسبات: نفس القاعدة، دور ثالث مخصص للمدرجات، وكل مدرج بيتلف عليه بالدور.
+        var hallRotation = 0;
+        if (computersFacultyId.HasValue)
+        {
+            foreach (var lecture in lectures.Values.OrderBy(l => l.Id))
+            {
+                var course = _db.Courses.Items.FirstOrDefault(c => c.Id == lecture.CourseId);
+                if (course == null || course.FacultyId != computersFacultyId.Value) continue;
+                for (var offset = 0; offset < hallPool.Count; offset++)
+                {
+                    var index = (hallRotation + offset) % hallPool.Count;
+                    var candidate = hallPool[index];
+                    if (roomBusy.Contains($"{candidate}|{lecture.Day}|{lecture.StartTime}")) continue;
+                    roomBusy.Remove($"{lecture.Room}|{lecture.Day}|{lecture.StartTime}");
+                    lecture.Room = candidate;
+                    hallRotation = index + 1;
+                    break;
+                }
+                roomBusy.Add($"{lecture.Room}|{lecture.Day}|{lecture.StartTime}");
+            }
+        }
 
         foreach (var section in sections)
         {
@@ -237,10 +269,6 @@ public class AdminController : ControllerBase
             "C2-105", "C2-204", "C2-205", "C2-B05", "C3-001", "C3-008", "C3-101", "C3-106",
             "C3-108", "C3-201", "C3-206"
         };
-        var computersFacultyId = _db.Faculties.Items
-            .Where(f => string.Equals(f.Code, "CS", StringComparison.OrdinalIgnoreCase))
-            .Select(f => (int?)f.Id)
-            .FirstOrDefault();
         var sectionRoomPool = new List<string>(realRooms);
         foreach (var building in new[] { "C1", "C2", "C3" })
             foreach (var floor in new[] { "0", "1", "2" })
@@ -248,6 +276,7 @@ public class AdminController : ControllerBase
                     sectionRoomPool.Add($"{building}-{floor}{n:00}");
 
         var rotation = 0;
+        var roomRotation = 0;
         var unplaced = 0;
         foreach (var section in sections.OrderBy(s => s.CourseId).ThenBy(s => s.Id))
         {
@@ -273,12 +302,16 @@ public class AdminController : ControllerBase
             if (!placed) { unplaced++; continue; }
 
             // غرف كلية الحاسبات: كود من المجموعة الحقيقية الأول، وبعدها المولّد، بشرط تكون فاضية في نفس الوقت.
+            // بنلف على المجموعة (مش بناخد أول واحدة فاضية) عشان الطالب ميقعدش في نفس القاعة طول الأسبوع.
             if (computersFacultyId.HasValue && section.Course?.FacultyId == computersFacultyId.Value)
             {
-                foreach (var candidate in sectionRoomPool)
+                for (var offset = 0; offset < sectionRoomPool.Count; offset++)
                 {
+                    var index = (roomRotation + offset) % sectionRoomPool.Count;
+                    var candidate = sectionRoomPool[index];
                     if (roomBusy.Contains($"{candidate}|{section.Day}|{section.StartTime}")) continue;
                     section.Room = candidate;
+                    roomRotation = index + 1;
                     break;
                 }
             }
