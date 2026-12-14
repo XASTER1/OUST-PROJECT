@@ -67,7 +67,19 @@ public class ExamsController : ControllerBase
             return BadRequest(new { message = "الكلية والفرقة مطلوبين." });
 
         var rows = Filter(facultyId.Value, level.Value, semester)
-            .Select(e => ToDto(e))
+            .Select(e =>
+            {
+                var dto = ToDto(e);
+                dto.seats = Seating(e).Select(g => new ExamSeatDto
+                {
+                    room = g.Room,
+                    capacity = g.Capacity,
+                    count = g.Students.Count,
+                    fromCode = g.Students.Count > 0 ? g.Students[0].Code : string.Empty,
+                    toCode = g.Students.Count > 0 ? g.Students[^1].Code : string.Empty
+                }).ToList();
+                return dto;
+            })
             .OrderBy(e => e.date).ThenBy(e => e.startTime)
             .ToList();
 
@@ -115,6 +127,41 @@ public class ExamsController : ControllerBase
             filtered,
             busy
         });
+    }
+
+    /// <summary>توزيع الجلوس: قاعة + سعتها + الطلبة اللي فيها بكودهم.</summary>
+    private sealed record SeatGroup(string Room, int Capacity, List<(int Id, string Code)> Students);
+
+    /// <summary>طلبة المقرر مرتبين بكودهم (CS-1-0001 ثم CS-1-0002 ...).</summary>
+    private List<(int Id, string Code)> OrderedStudents(int courseId)
+    {
+        var ids = _db.Sections.Where(s => s.CourseId == courseId)
+            .SelectMany(s => s.Enrollments).Select(e => e.StudentId).Distinct().ToList();
+        return _db.Users.Where(u => ids.Contains(u.Id))
+            .OrderBy(u => u.Username, StringComparer.Ordinal)
+            .Select(u => new { u.Id, u.Username }).ToList()
+            .Select(u => (u.Id, u.Username)).ToList();
+    }
+
+    /// <summary>
+    /// الجلوس بالتوزيع: الطلبة بالترتيب على القاعات بالترتيب، كل قاعة لحد ما تمتلي.
+    /// قاعة 100 طالب بتاخد أول 100، واللي بعدهم بيروحوا القاعة اللي بعدها.
+    /// </summary>
+    private List<SeatGroup> Seating(Exam exam)
+    {
+        var rooms = SplitRooms(exam.Room);
+        if (rooms.Count == 0) return new List<SeatGroup>();
+        var ordered = OrderedStudents(exam.CourseId);
+        var caps = rooms.Select(rn => _db.Rooms.FirstOrDefault(r => r.Name == rn)?.Capacity ?? 50).ToList();
+        var groups = new List<SeatGroup>();
+        var index = 0;
+        for (var i = 0; i < rooms.Count && index < ordered.Count; i++)
+        {
+            var take = Math.Min(caps[i], ordered.Count - index);
+            groups.Add(new SeatGroup(rooms[i], caps[i], ordered.GetRange(index, take)));
+            index += take;
+        }
+        return groups;
     }
 
     /// <summary>الامتحان ممكن يتحجز في أكتر من قاعة (فرقة 450 طالب = 9 قاعات على 50).</summary>
@@ -288,6 +335,9 @@ public class ExamsController : ControllerBase
         {
             var dto = ToDto(e);
             dto.daysRemaining = (int)(e.ExamDate.Date - today).TotalDays;
+            // القاعة اللي الطالب بيتجلس فيها بالتوزيع بالكود، مش كل قاعات الامتحان.
+            var seat = Seating(e).FirstOrDefault(g => g.Students.Any(x => x.Id == studentId));
+            if (seat != null) dto.room = seat.Room;
             return dto;
         }).ToList();
 
@@ -428,9 +478,9 @@ public class ExamsController : ControllerBase
         }
         if (scopeStudents > totalCapacity)
         {
-            error = roomNames.Count == 1
-                ? "سعة القاعة " + roomNames[0] + " هي " + totalCapacity + " طالب، والمقرر فيه " + scopeStudents + " طالب. اختر قاعات أكتر."
-                : "سعة القاعات المختارة " + totalCapacity + " طالب، والمقرر فيه " + scopeStudents + " طالب. اختر قاعات أكتر.";
+            var left = scopeStudents - totalCapacity;
+            error = "سعة القاعات المختارة " + totalCapacity + " طالب، والمقرر فيه " + scopeStudents +
+                    " طالب — فاضل " + left + " طالب من غير قاعة. اختار قاعات أكتر.";
             return null;
         }
 
@@ -499,4 +549,14 @@ public class ExamDto
     public int facultyId { get; set; }
     public int daysRemaining { get; set; }
     public string clashWith { get; set; } = string.Empty;
+    public List<ExamSeatDto>? seats { get; set; }
+}
+
+public class ExamSeatDto
+{
+    public string room { get; set; } = string.Empty;
+    public int capacity { get; set; }
+    public int count { get; set; }
+    public string fromCode { get; set; } = string.Empty;
+    public string toCode { get; set; } = string.Empty;
 }

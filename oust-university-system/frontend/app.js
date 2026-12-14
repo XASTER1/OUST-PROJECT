@@ -927,6 +927,15 @@
     root.innerHTML = html;
   }
 
+  function seatCell(e) {
+    var seats = e.seats || [];
+    if (!seats.length) return esc(e.room || '—');
+    return '<div class="small">' + seats.map(function (g) {
+      return '<div>' + esc(g.room) + ': ' + esc(g.fromCode || '—') + ' – ' + esc(g.toCode || '—') +
+        ' <span class="muted">(' + nf(g.count) + ')</span></div>';
+    }).join('') + '</div>';
+  }
+
   async function examsAdmin(root) {
     var facs = await Api.faculties();
     var courses = await Api.courses();
@@ -952,9 +961,7 @@
       '<select id="ex-room" class="input" multiple size="6" style="min-width:14rem"></select></div>' +
       '<button class="btn btn-primary" type="button" id="ex-add">إضافة</button></div>' +
       '<p id="ex-msg" class="form-error" hidden></p></div>' +
-      '<div class="card"><div class="card-head"><h3>حاسبة السعة</h3>' +
-      '<span class="small muted">الحد الأقصى للقاعة 100 طالب</span></div>' +
-      '<div id="ex-cap" class="small">جارٍ الحساب…</div></div>' +
+
       '<div class="card"><div class="card-head"><h3>الجدول المسجّل</h3><span id="ex-count" class="badge badge-muted"></span></div>' +
       '<div id="ex-list" class="muted">جارٍ التحميل…</div></div>';
 
@@ -988,35 +995,13 @@
 
     function paintRoomNote(filtered) {
       var picked = pickedRooms();
-      var cap = picked.reduce(function (a, o) { return a + (roomCap[o.value] || 0); }, 0);
       var head = filtered
         ? 'قاعات الكلية الفاضية في التاريخ والوقت المحددين (' + nf(roomTotal) + ').'
         : 'كل قاعات الكلية (' + nf(roomTotal) + ') — الفلترة بالتاريخ والوقت تبدأ بعد ما تدخلهم.';
       var tail = picked.length
-        ? ' المختار: ' + nf(picked.length) + ' ' + roomsWord(picked.length) + ' — سعة إجمالية ' + nf(cap) + ' طالب.'
+        ? ' المختار: ' + nf(picked.length) + ' ' + roomsWord(picked.length) + '.'
         : ' لسه مختارش قاعة.';
       roomNote.textContent = head + tail;
-    }
-
-    async function refreshCapacity() {
-      var f = currentFaculty(); var l = currentLevel();
-      var box = root.querySelector('#ex-cap');
-      if (!box) return;
-      if (!f || !l) { box.textContent = 'اختر الكلية والفرقة.'; return; }
-      var d = root.querySelector('#ex-date').value.trim();
-      var s1 = root.querySelector('#ex-start').value.trim();
-      var e1 = root.querySelector('#ex-end').value.trim();
-      try {
-        var c = await Api.examCapacity({ facultyId: f.id, level: l.number, date: d, start: s1, end: e1 });
-        var lines = [];
-        lines.push('<div><strong>' + nf(c.students) + '</strong> طالب في ' + esc(l.nameAr) + '.</div>');
-        lines.push('<div>المطلوب: <strong>' + nf(c.roomsAt50) + '</strong> ' + roomsWord(c.roomsAt50) + ' على 50 طالب، أو <strong>' + nf(c.roomsAt100) + '</strong> ' + roomsWord(c.roomsAt100) + ' على 100 طالب.</div>');
-        lines.push('<div>' + (c.filtered
-          ? 'القاعات الفاضية في الفترة المختارة: <strong>' + nf(c.roomsFree) + '</strong> من ' + nf(c.roomsTotal) + '.'
-          : 'كل قاعات الكلية: <strong>' + nf(c.roomsTotal) + '</strong> — الفلترة تبدأ بعد ما تدخل التاريخ والوقت.') + '</div>');
-        box.innerHTML = lines.join('');
-        paintRoomNote(!!c.filtered);
-      } catch (e) { box.textContent = 'تعذّر حساب السعة.'; }
     }
 
     async function refreshRooms() {
@@ -1069,7 +1054,7 @@
         rows.map(function (e) {
           return '<tr><td><span class="code-chip">' + esc(e.courseCode) + '</span> ' + esc(e.courseName) + '</td>' +
             '<td>' + esc(e.type) + '</td><td class="nowrap">' + esc(e.date) + '</td>' +
-            '<td class="nowrap">' + esc(e.startTime) + ' - ' + esc(e.endTime) + '</td><td>' + esc(e.room || '—') + '</td>' +
+            '<td class="nowrap">' + esc(e.startTime) + ' - ' + esc(e.endTime) + '</td><td>' + seatCell(e) + '</td>' +
             '<td><button class="btn btn-danger btn-sm" type="button" data-del="' + e.id + '">حذف</button></td></tr>';
         }).join('') + '</tbody></table></div>';
 
@@ -1085,12 +1070,12 @@
     roomSel.addEventListener('change', function () { paintRoomNote(true); });
 
     ['#ex-date', '#ex-start', '#ex-end'].forEach(function (sel) {
-      root.querySelector(sel).addEventListener('change', function () { refreshRooms(); refreshCapacity(); });
-      root.querySelector(sel).addEventListener('blur', function () { refreshRooms(); refreshCapacity(); });
+      root.querySelector(sel).addEventListener('change', refreshRooms);
+      root.querySelector(sel).addEventListener('blur', refreshRooms);
     });
 
-    facSel.addEventListener('change', function () { fillLevels(); fillCourses(); refreshRooms(); refreshCapacity(); loadList(); });
-    levelSel.addEventListener('change', function () { fillCourses(); refreshCapacity(); loadList(); });
+    facSel.addEventListener('change', function () { fillLevels(); fillCourses(); refreshRooms(); loadList(); });
+    levelSel.addEventListener('change', function () { fillCourses(); loadList(); });
     semSel.addEventListener('change', loadList);
 
     root.querySelector('#ex-add').addEventListener('click', async function () {
@@ -1112,11 +1097,10 @@
         toast('تمت إضافة الامتحان');
         await loadList();
         await refreshRooms();
-        await refreshCapacity();
       } catch (e) { msg.textContent = e.message || 'تعذّرت الإضافة.'; msg.hidden = false; }
     });
 
-    fillLevels(); fillCourses(); await refreshRooms(); await refreshCapacity(); await loadList();
+    fillLevels(); fillCourses(); await refreshRooms(); await loadList();
   }
 
   VIEWS.chat = async function (root) {
