@@ -5,18 +5,29 @@ copy of the workbook, then run the script against it.
 
 ## Run it
 
+Start the API on a copy of the workbook, never on the production file:
+
 ```
 cp <workbook copy>.xlsx /tmp/copy.xlsx
 export PATH=$HOME/dotnet:$PATH
 Excel__Path=/tmp/copy.xlsx ASPNETCORE_URLS=http://127.0.0.1:5199 \
   dotnet run --project oust-university-system/backend/src/Oust.Api -c Release
-
-# in a second terminal
-python3 tests/warnings_fees_api.py http://127.0.0.1:5199
 ```
 
-Every line prints PASS or FAIL, and the last line is the count. The script exits non-zero
-if anything fails, so it can go in CI as is.
+Then, in a second terminal, run all three suites:
+
+```
+python3 tests/warnings_fees_api.py http://127.0.0.1:5199
+python3 tests/security_api.py      http://127.0.0.1:5199
+python3 tests/render_widths.py     http://127.0.0.1:5199
+```
+
+Each prints PASS or FAIL per check and a count on the last line, and exits non-zero if
+anything fails. `render_widths.py` needs google-chrome on PATH and renders the screens at
+390 and 1400 wide.
+
+Counts as of 14 December 2026: warnings and fees 38/38, security 27/27 plus one skipped
+check that belongs to the single-session branch, layout 12/12.
 
 ## What it covers
 

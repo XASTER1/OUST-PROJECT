@@ -6,10 +6,7 @@ using Oust.Api.Services;
 
 namespace Oust.Api.Controllers;
 
-/// <summary>
-/// الإنذارات الأكاديمية: الأدمن بيبعت إنذار لطالب في مقرر معيّن (سبب: حضور أو نتائج ضعيفة)،
-/// والطالب بيشوفه في حسابه. مفيش بريد — الإشعار جوه النظام بس.
-/// </summary>
+/// <summary>الإنذارات الأكاديمية: الأدمن أو مدرّس المادة يبعت إنذار، والطالب يشوفه في حسابه.</summary>
 [ApiController]
 [Route("api/warnings")]
 [Authorize]
@@ -18,10 +15,7 @@ public class WarningsController : ControllerBase
     private readonly ExcelDataContext _db;
     public WarningsController(ExcelDataContext db) => _db = db;
 
-    /// <summary>
-    /// إرسال إنذار: الأدمن لأي مادة، والدكتور/المعيد لمادة بيدرّسوها فعلًا.
-    /// التحقق من «بيدرّسها» بيحصل هنا في السيرفر، مش بإخفاء الزر في الواجهة.
-    /// </summary>
+    /// <summary>الأدمن لأي مادة، والدكتور أو المعيد لمادة بيدرّسها بس — والتحقق هنا في السيرفر.</summary>
     [HttpPost]
     [Authorize(Roles = "Admin,Doctor,Ta")]
     public async Task<IActionResult> Create([FromBody] CreateWarningRequest request)
