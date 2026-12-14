@@ -855,6 +855,28 @@ public class AdminController : ControllerBase
     public IActionResult StaffFlowPlan([FromQuery] int tas = 118, [FromQuery] int cap = 2)
         => Ok(StaffFlow.Plan(_db, tas, cap));
 
+    /// <summary>
+    /// تصليح توزيع الطلبة على المقررات والسكشنات (مرة واحدة). ?apply=false = قراءة فقط.
+    /// </summary>
+    [HttpPost("enrollments/repair")]
+    [Authorize(Roles = "Admin")]
+    public async Task<IActionResult> RepairEnrollments([FromQuery] bool apply = false)
+    {
+        var result = EnrollmentRepair.Run(_db, apply);
+        if (apply)
+        {
+            // المعدل المخزّن بيتظبط من الدرجات بعد التصليح عشان ميبقاش مخالف للواقع.
+            var gpaIndex = GpaIndex.Build(_db, CurrentSemester);
+            foreach (var user in _db.Users.Items.Where(u => u.Role == UserRole.Student))
+            {
+                if (gpaIndex.TryGetValue(user.Id, out var gpa)) user.Gpa = (double)gpa;
+            }
+            await _db.SaveChangesAsync();
+            _db.Flush();
+        }
+        return Ok(result);
+    }
+
     [HttpPost("flush")]
     public IActionResult Flush() => Ok(new { written = _db.Flush(), file = Path.GetFileName(_db.FilePath) });
 
