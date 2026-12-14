@@ -105,6 +105,26 @@ public class WarningsController : ControllerBase
         return Ok(rows);
     }
 
+    /// <summary>حذف إنذار وإشعاره — للأدمن بس، عشان تصحيح إنذار اتكتب بالغلط.</summary>
+    [HttpDelete("{id:int}")]
+    [Authorize(Roles = "Admin")]
+    public async Task<IActionResult> Delete(int id)
+    {
+        var warning = _db.AcademicWarnings.FirstOrDefault(w => w.Id == id);
+        if (warning == null) return NotFound(new { message = "الإنذار غير موجود." });
+
+        var title = "إنذار أكاديمي — " + warning.CourseCode;
+        var notices = _db.StudentNotices
+            .Where(n => n.StudentId == warning.StudentId && n.Kind == "Warning" && n.Title == title)
+            .ToList();
+
+        _db.AcademicWarnings.Remove(warning);
+        foreach (var notice in notices) _db.StudentNotices.Remove(notice);
+        await _db.SaveChangesAsync();
+
+        return Ok(new { ok = true, removedWarning = id, removedNotices = notices.Count });
+    }
+
     /// <summary>إنذارات الطالب نفسه.</summary>
     [HttpGet("mine")]
     [Authorize(Roles = "Student")]
