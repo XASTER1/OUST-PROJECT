@@ -142,6 +142,34 @@ public static class ExcelEntityMap
         .Col("Room", e => e.Room, (e, v) => e.Room = v ?? "")
         .Col("CreatedAt", e => CellValues.Text(e.CreatedAt), (e, v) => e.CreatedAt = CellValues.Date(v, DateTime.UtcNow));
 
+    public static SheetSpec<AcademicWarning> AcademicWarnings() => new SheetSpec<AcademicWarning>("AcademicWarnings", "tblAcademicWarnings", "Id", e => e.Id, (e, v) => e.Id = v)
+        .Col("Id", e => CellValues.Text(e.Id), (e, v) => e.Id = CellValues.Int(v))
+        .Col("StudentId", e => CellValues.Text(e.StudentId), (e, v) => e.StudentId = CellValues.Int(v))
+        .Col("CourseCode", e => e.CourseCode, (e, v) => e.CourseCode = v ?? "")
+        .Col("CourseName", e => e.CourseName, (e, v) => e.CourseName = v ?? "")
+        .Col("Reason", e => e.Reason, (e, v) => e.Reason = string.IsNullOrWhiteSpace(v) ? "Attendance" : v)
+        .Col("Note", e => e.Note, (e, v) => e.Note = v ?? "")
+        .Col("CreatedById", e => CellValues.Text(e.CreatedById), (e, v) => e.CreatedById = CellValues.Int(v))
+        .Col("CreatedByRole", e => e.CreatedByRole, (e, v) => e.CreatedByRole = v ?? "")
+        .Col("CreatedAt", e => CellValues.Text(e.CreatedAt), (e, v) => e.CreatedAt = CellValues.Date(v, DateTime.UtcNow))
+        .Col("SeenByStudent", e => CellValues.Text(e.SeenByStudent), (e, v) => e.SeenByStudent = CellValues.Bool(v));
+
+    public static SheetSpec<StudentFee> StudentFees() => new SheetSpec<StudentFee>("StudentFees", "tblStudentFees", "Id", e => e.Id, (e, v) => e.Id = v)
+        .Col("Id", e => CellValues.Text(e.Id), (e, v) => e.Id = CellValues.Int(v))
+        .Col("StudentId", e => CellValues.Text(e.StudentId), (e, v) => e.StudentId = CellValues.Int(v))
+        .Col("Status", e => e.Status, (e, v) => e.Status = string.IsNullOrWhiteSpace(v) ? "Paid" : v)
+        .Col("UpdatedById", e => CellValues.Text(e.UpdatedById), (e, v) => e.UpdatedById = CellValues.Int(v))
+        .Col("UpdatedAt", e => CellValues.Text(e.UpdatedAt), (e, v) => e.UpdatedAt = CellValues.Date(v, DateTime.UtcNow));
+
+    public static SheetSpec<StudentNotice> StudentNotices() => new SheetSpec<StudentNotice>("StudentNotices", "tblStudentNotices", "Id", e => e.Id, (e, v) => e.Id = v)
+        .Col("Id", e => CellValues.Text(e.Id), (e, v) => e.Id = CellValues.Int(v))
+        .Col("StudentId", e => CellValues.Text(e.StudentId), (e, v) => e.StudentId = CellValues.Int(v))
+        .Col("Kind", e => e.Kind, (e, v) => e.Kind = string.IsNullOrWhiteSpace(v) ? "Warning" : v)
+        .Col("Title", e => e.Title, (e, v) => e.Title = v ?? "")
+        .Col("Body", e => e.Body, (e, v) => e.Body = v ?? "")
+        .Col("CreatedAt", e => CellValues.Text(e.CreatedAt), (e, v) => e.CreatedAt = CellValues.Date(v, DateTime.UtcNow))
+        .Col("ReadAt", e => CellValues.Text(e.ReadAt), (e, v) => e.ReadAt = CellValues.DateOrNull(v));
+
     public static SheetSpec<DataLogEntry> Data() => new SheetSpec<DataLogEntry>("Data", "tblData", "LogId", e => e.Id, (e, v) => e.Id = v)
         .Col("LogId", e => CellValues.Text(e.Id), (e, v) => e.Id = CellValues.Int(v))
         .Col("EventAt", e => CellValues.Text(e.EventAt), (e, v) => e.EventAt = CellValues.Date(v, DateTime.UtcNow))

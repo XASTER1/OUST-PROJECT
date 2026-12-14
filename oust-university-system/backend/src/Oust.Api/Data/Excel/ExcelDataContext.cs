@@ -51,6 +51,9 @@ public sealed class ExcelDataContext
         ChatRooms = Track(ExcelEntityMap.ChatRooms());
         ChatMessages = Track(ExcelEntityMap.ChatMessages());
         Attendance = Track(ExcelEntityMap.Attendance());
+        AcademicWarnings = Track(ExcelEntityMap.AcademicWarnings());
+        StudentFees = Track(ExcelEntityMap.StudentFees());
+        StudentNotices = Track(ExcelEntityMap.StudentNotices());
         Exams = Track(ExcelEntityMap.Exams());
         Rooms = Track(ExcelEntityMap.Rooms());
         Data = Track(ExcelEntityMap.Data());
@@ -74,6 +77,9 @@ public sealed class ExcelDataContext
     public ExcelTable<ChatRoom> ChatRooms { get; }
     public ExcelTable<ChatMessage> ChatMessages { get; }
     public ExcelTable<Attendance> Attendance { get; }
+    public ExcelTable<AcademicWarning> AcademicWarnings { get; }
+    public ExcelTable<StudentFee> StudentFees { get; }
+    public ExcelTable<StudentNotice> StudentNotices { get; }
     public ExcelTable<Exam> Exams { get; }
     public ExcelTable<Room> Rooms { get; }
     public ExcelTable<DataLogEntry> Data { get; }
@@ -229,6 +235,9 @@ public sealed class ExcelDataContext
         LoadTable(ChatRooms);
         LoadTable(ChatMessages);
         LoadTable(Attendance);
+        LoadTable(AcademicWarnings);
+        LoadTable(StudentFees);
+        LoadTable(StudentNotices);
         LoadTable(Exams);
         LoadTable(Rooms);
         LoadTable(Data);
@@ -489,14 +498,19 @@ public sealed class ExcelDataContext
     /// بيسجّل إن فيه تغيير ويخلّي الكتابة الفعلية للملف على الخدمة الخلفية.
     /// السبب: كتابة ملف فيه 180 ألف صف بتاخد ثواني، ومش منطقي كل طلب يستنى.
     /// </summary>
+    /// <summary>بيتصدر إشارة لكل تغيير، فالكتابة بتحصل بعد جزء من الثانية بدل ما تستنى المؤقت.</summary>
+    public readonly SemaphoreSlim SaveSignal = new(0, 1);
+
     public int SaveChanges()
     {
         lock (_gate)
         {
             _dirty = true;
             _pendingChanges++;
-            return 0;
         }
+        // إشارة واحدة كفاية: لو فيه كتابة مستنية، التغيير الجديد هيتكتب معاها.
+        if (SaveSignal.CurrentCount == 0) SaveSignal.Release();
+        return 0;
     }
 
     public bool HasPendingChanges
@@ -509,7 +523,7 @@ public sealed class ExcelDataContext
                     || Faculties.IsDirty || Levels.IsDirty || Users.IsDirty || Courses.IsDirty
                     || GradeComponents.IsDirty || Lectures.IsDirty || Sections.IsDirty || Enrollments.IsDirty
                     || GradeEntries.IsDirty || ChatRooms.IsDirty || ChatMessages.IsDirty
-                    || Attendance.IsDirty || Exams.IsDirty || Rooms.IsDirty
+                    || Attendance.IsDirty || AcademicWarnings.IsDirty || StudentFees.IsDirty || StudentNotices.IsDirty || Exams.IsDirty || Rooms.IsDirty
                     || Data.IsDirty || LoginSessions.IsDirty;
             }
         }
@@ -524,7 +538,7 @@ public sealed class ExcelDataContext
                 || Faculties.IsDirty || Levels.IsDirty || Users.IsDirty || Courses.IsDirty
                 || GradeComponents.IsDirty || Lectures.IsDirty || Sections.IsDirty || Enrollments.IsDirty
                 || GradeEntries.IsDirty || ChatRooms.IsDirty || ChatMessages.IsDirty
-                || Attendance.IsDirty || Exams.IsDirty || Rooms.IsDirty
+                || Attendance.IsDirty || AcademicWarnings.IsDirty || StudentFees.IsDirty || StudentNotices.IsDirty || Exams.IsDirty || Rooms.IsDirty
                 || Data.IsDirty || LoginSessions.IsDirty;
 
             if (!anyDirty) return 0;
@@ -547,6 +561,9 @@ public sealed class ExcelDataContext
             written += Dirty(ChatRooms);
             written += Dirty(ChatMessages);
             written += Dirty(Attendance);
+            written += Dirty(AcademicWarnings);
+            written += Dirty(StudentFees);
+            written += Dirty(StudentNotices);
             written += Dirty(Exams);
             written += Dirty(Rooms);
             written += Dirty(Data);
@@ -574,6 +591,9 @@ public sealed class ExcelDataContext
                     AddPayload(payloads, ChatRooms);
                     AddPayload(payloads, ChatMessages);
                     AddPayload(payloads, Attendance);
+                    AddPayload(payloads, AcademicWarnings);
+                    AddPayload(payloads, StudentFees);
+                    AddPayload(payloads, StudentNotices);
                     AddPayload(payloads, Exams);
                     AddPayload(payloads, Rooms);
                     AddPayload(payloads, Data);
@@ -626,6 +646,9 @@ public sealed class ExcelDataContext
         ChatRooms.MarkSaved();
         ChatMessages.MarkSaved();
         Attendance.MarkSaved();
+        AcademicWarnings.MarkSaved();
+        StudentFees.MarkSaved();
+        StudentNotices.MarkSaved();
         Exams.MarkSaved();
         Rooms.MarkSaved();
         Data.MarkSaved();
