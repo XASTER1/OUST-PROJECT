@@ -300,9 +300,10 @@ public static class SectionPlanner
                 var best = 0;
                 var courseSpec = SpecOf(courseCodeById.TryGetValue(section.CourseId, out var cc) ? cc : null);
                 if (courseSpec.Length > 0)
+                    // من غير سقف هنا: لو كل معيدين التخصص وصلوا السقف، الأفضل نحمّلهم زيادة
+                    // بدل ما السكشن يروح لمعيد من تخصص تاني (زي معيد صيدلة ياخد CS415).
                     best = allTas
-                        .Where(id => specByTa.TryGetValue(id, out var sp) && sp == courseSpec
-                                     && taLoad.TryGetValue(id, out var ls) && ls < cap)
+                        .Where(id => specByTa.TryGetValue(id, out var sp) && sp == courseSpec)
                         .OrderBy(id => taLoad[id]).ThenBy(id => id)
                         .FirstOrDefault();
                 if (best == 0)
