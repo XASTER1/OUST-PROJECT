@@ -736,7 +736,7 @@
         return request('/api/auth/login', { method: 'POST', body: { username: username, password: password } })
           .catch(function (err) {
             if (err && (err.status === undefined || err.status === 0)) {
-              throw fail('الخادم مش راد دلوقتي. لو الخادم كان نايم، أول طلب بياخد لحد 30 ثانية — استنى وجرّب تاني.', 0);
+              throw fail('تعذّر الوصول للخادم. اتأكد من الإنترنت وجرّب تاني — ولو الخادم كان نايم، أول طلب بياخد لحد 30 ثانية.', 0);
             }
             throw err;
           })
