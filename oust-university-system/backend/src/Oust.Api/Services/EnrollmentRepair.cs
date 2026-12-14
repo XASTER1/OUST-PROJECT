@@ -32,7 +32,7 @@ public static class EnrollmentRepair
         int AttendanceBefore, int AttendanceAfter, int AttendanceRelinked, int AttendanceRemoved,
         int SectionsOver30After, int MinSectionSizeAfter, int MaxSectionSizeAfter, double AvgSectionSizeAfter,
         int CoursesWithOutsideLevelEnrollmentsAfter, int CoursesOverLevelCountAfter,
-        bool Applied);
+        int EnrollmentsRelinked, bool Applied);
 
     public static Result Run(ExcelDataContext db, bool apply)
     {
@@ -106,7 +106,16 @@ public static class EnrollmentRepair
             keptAttendance.Add(row);
         }
 
-        var sizes = sectionOf.GroupBy(p => p.Value).Select(g => g.Count()).ToList();
+        // أحجام السكشنات من التسجيلات نفسها بعد التوزيع (مش من خريطة في الذاكرة).
+        var sizeMap = new Dictionary<int, int>();
+        foreach (var e in keptEnrollments)
+        {
+            if (!sectionOf.TryGetValue((e.StudentId, e.CourseId), out var target)) continue;
+            sizeMap[target] = sizeMap.TryGetValue(target, out var n) ? n + 1 : 1;
+        }
+        var sizes = sizeMap.Values.ToList();
+        var relinkNeeded = keptEnrollments.Count(e =>
+            sectionOf.TryGetValue((e.StudentId, e.CourseId), out var t) && e.SectionId != t);
         var outsideAfter = keptEnrollments.Count(e => !SameScope(e.StudentId, e.CourseId));
         var perCourse = keptEnrollments.GroupBy(e => e.CourseId).ToDictionary(g => g.Key, g => g.Count());
         var levelCount = levelOf.Values.GroupBy(v => v).ToDictionary(g => g.Key, g => g.Count());
@@ -123,7 +132,7 @@ public static class EnrollmentRepair
             sizes.Count == 0 ? 0 : sizes.Min(),
             sizes.Count == 0 ? 0 : sizes.Max(),
             sizes.Count == 0 ? 0 : Math.Round(sizes.Average(), 1),
-            outsideAfter, overLevel, apply);
+            outsideAfter, overLevel, relinkNeeded, apply);
 
         if (!apply) return result;
 
@@ -135,6 +144,17 @@ public static class EnrollmentRepair
             s.Capacity = MaxSectionSize;
             db.Sections.Update(s);
         }
+        // التسجيلات نفسها لازم تشاور على السكشن الجديد، مش السكشن القديم اللي ممكن يكون اتشال.
+        foreach (var e in keptEnrollments)
+        {
+            if (!sectionOf.TryGetValue((e.StudentId, e.CourseId), out var target)) continue;
+            if (e.SectionId != target)
+            {
+                e.SectionId = target;
+                db.Enrollments.Update(e);
+            }
+        }
+
         foreach (var row in attendance)
         {
             if (!sectionCourse.TryGetValue(row.SectionId, out var courseId)) continue;
