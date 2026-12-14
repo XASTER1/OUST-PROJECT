@@ -174,23 +174,9 @@
   function setModeBadge(mode) {
     var badge = document.getElementById('mode-badge');
     var pill = document.getElementById('mode-pill');
-    var old = document.getElementById('api-retry');
-    if (old) old.remove();
     if (mode === 'api' && Api.offline) {
       badge.className = 'badge badge-amber';
-      badge.textContent = 'جارٍ الاتصال بالخادم…';
-      var retry = document.createElement('button');
-      retry.type = 'button';
-      retry.id = 'api-retry';
-      retry.className = 'link-btn';
-      retry.style.marginInlineStart = '.5rem';
-      retry.textContent = 'إعادة المحاولة';
-      retry.addEventListener('click', function () {
-        retry.disabled = true;
-        retry.textContent = 'بنجرب…';
-        Api.init().then(setModeBadge);
-      });
-      badge.parentElement.appendChild(retry);
+      badge.textContent = 'جارٍ التحميل…';
       if (pill) { pill.className = 'pill demo'; pill.textContent = 'اتصال'; }
       return;
     }
@@ -1471,23 +1457,6 @@
       });
     });
 
-    document.getElementById('btn-settings').addEventListener('click', function () {
-      var p = document.getElementById('settings-panel');
-      p.hidden = !p.hidden;
-    });
-
-    document.getElementById('btn-save-settings').addEventListener('click', function () {
-      Api.setConfig({
-        base: document.getElementById('api-base').value.trim() || 'https://oust-project-production.up.railway.app',
-        mode: document.getElementById('mode-select').value
-      });
-      document.getElementById('settings-panel').hidden = true;
-      Api.init().then(function (mode) {
-        setModeBadge(mode);
-        document.getElementById('demo-hint').hidden = mode === 'api';
-        toast(mode === 'api' ? 'متصل بالخادم.' : 'تم التحويل لوضع البيانات التجريبية.');
-      });
-    });
   }
 
   function wireShell() {
