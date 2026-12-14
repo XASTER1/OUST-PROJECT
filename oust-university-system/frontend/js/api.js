@@ -160,16 +160,16 @@
           db.enrollments.forEach(function (e) { if (e.sectionId === s.id) studentIds[e.studentId] = 1; });
         });
         stats = [
-          { label: 'السكاشن المسندة', value: mySections.length, foot: u.role === 'Doctor' ? 'دكتور المادة' : 'معيد السكشن' },
-          { label: 'عدد الطلاب', value: Object.keys(studentIds).length, foot: 'في كل سكاشنك' },
+          { label: 'Sections المسندة', value: mySections.length, foot: u.role === 'Doctor' ? 'دكتور المادة' : 'معيد Section' },
+          { label: 'عدد الطلاب', value: Object.keys(studentIds).length, foot: 'في كل Sections' },
           { label: 'المقررات', value: uniq(mySections.map(function (s) { return s.courseId; })).length, foot: 'مقررات الترم' },
           { label: 'رومات الكلية', value: db.rooms.filter(function (r) { return r.facultyId === u.facultyId; }).length, foot: 'متاحة للمحادثة' }
         ];
         cards.push({
-          title: 'سكاشنك',
+          title: 'Sections',
           type: 'schedule',
           items: mySections.slice(0, 5).map(function (s) {
-            return { title: s.courseCode + ' — سكشن ' + (s.id % 2 === 0 ? 2 : 1), meta: s.day + ' ' + s.startTime + '-' + s.endTime + ' · ' + s.room };
+            return { title: s.courseCode + ' — Section ' + (s.id % 2 === 0 ? 2 : 1), meta: s.day + ' ' + s.startTime + '-' + s.endTime + ' · ' + s.room };
           })
         });
       } else {
@@ -242,7 +242,7 @@
       var db = Demo.db();
       var sec = null;
       db.sections.forEach(function (s) { if (String(s.id) === String(sectionId)) sec = s; });
-      if (!sec) return Promise.reject(fail('السكشن غير موجود.', 404));
+      if (!sec) return Promise.reject(fail('Section غير موجود.', 404));
       var course = null;
       db.courses.forEach(function (c) { if (c.id === sec.courseId) course = c; });
       var rows = db.enrollments.filter(function (e) { return e.sectionId === sec.id; }).map(function (e) {
@@ -474,7 +474,7 @@
       var db = global.DemoData.get();
       var sec = null;
       db.sections.forEach(function (s) { if (String(s.id) === String(sectionId)) sec = s; });
-      if (!sec) return Promise.reject(fail('السكشن غير موجود.', 404));
+      if (!sec) return Promise.reject(fail('Section غير موجود.', 404));
       return delay({ sectionId: sec.id, section: sec, minimum: ATTENDANCE_MINIMUM, rows: demoAttendanceRows([sec]) });
     },
 
@@ -609,7 +609,7 @@
     return Math.round(Math.max(0, value) * 10) / 10;
   }
 
-  /* كشف حضور سكشن أو محاضرة في وضع الديمو — نفس شكل رد الباك إند */
+  /* كشف حضور Section أو محاضرة في وضع الديمو — نفس شكل رد الباك إند */
   function demoAttendanceRows(sections) {
     var db = global.DemoData.get();
     var rows = [];

@@ -249,7 +249,7 @@ public class RuleBasedAdvisorService : IAiAdvisorService
 
         if (sections.Count == 0)
         {
-            reply.Bullets.Add("مفيش سكاشن مسجّلة عندك في الترم ده، فمفيش تعارضات.");
+            reply.Bullets.Add("مفيش Sections مسجّلة عندك في الترم ده، فمفيش تعارضات.");
         }
         else
         {
@@ -264,7 +264,7 @@ public class RuleBasedAdvisorService : IAiAdvisorService
 
             if (conflicts.Count == 0)
             {
-                reply.Bullets.Add($"جدولك سليم: {sections.Count} سكشن من غير أي تعارض في المواعيد.");
+                reply.Bullets.Add($"جدولك سليم: {sections.Count} Section من غير أي تعارض في المواعيد.");
                 foreach (var group in sections.GroupBy(s => s.Day))
                 {
                     reply.Bullets.Add("• " + group.Key + ": " +
@@ -279,7 +279,7 @@ public class RuleBasedAdvisorService : IAiAdvisorService
                     reply.Bullets.Add($"• {a.CourseCode} ({a.Day} {a.StartTime}-{a.EndTime}) يتعارض مع " +
                                       $"{b.CourseCode} ({b.Day} {b.StartTime}-{b.EndTime})");
                 }
-                reply.Bullets.Add("الحل: غيّر سكشن واحد منهم — كل مقرر عنده سكشنين على الأقل.");
+                reply.Bullets.Add("الحل: غيّر Section واحد منهم — كل مقرر عنده اتنين Sections على الأقل.");
             }
         }
 

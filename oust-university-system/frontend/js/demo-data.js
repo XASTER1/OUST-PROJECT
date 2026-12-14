@@ -313,7 +313,7 @@
           fac.studentCount++;
         }
 
-        /* المقررات والسكاشن */
+        /* المقررات و Sections */
         var list = (CATALOG[f.code] && CATALOG[f.code][lv]) || [];
         list.forEach(function (row, idx) {
           var cid = ++courseId;
@@ -333,7 +333,7 @@
           fac.courseCount++;
           db.courses.push(course);
 
-          /* محاضرة لكل مادة (الدكتور المسؤول) + سكشنين تابعين ليها (معيد لكل سكشن)،
+          /* محاضرة لكل مادة (الدكتور المسؤول) + Sections تابعين ليها (معيد لكل Section)،
              بنفس شكل ملف البيانات في الباك إند: دكتور ← محاضرة ← سكاشن ← تسجيلات. */
           /* جدول من غير تعارض: محاضرات الفرقة في نفس التوقيت (slot رقم الفرقة) على 5 أيام
              مختلفة، والسكاشن في توقيت تاني خالص — فمفيش طالب عنده حاجتين في نفس الوقت. */
@@ -361,13 +361,13 @@
               taId: ta.id, taName: ta.fullName,
               day: day, startTime: slot[0], endTime: slot[1],
               room: 'قاعة ' + f.code + '-' + (100 + gi * 10 + k), capacity: 240,
-              name: course.code + ' — سكشن ' + (k + 1)
+              name: course.code + ' — Section ' + (k + 1)
             };
             db.sections.push(sec);
             secs.push(sec);
           }
 
-          /* الطلاب بينقسموا على السكشنين بالتساوي، بدل ما سكشن ياخد الكل والتاني يفضل فاضي */
+          /* الطلاب بينقسموا على Sectionين بالتساوي، بدل ما Section ياخد الكل والتاني يفضل فاضي */
           var studentsOfLevel = db.students.filter(function (x) { return x.levelId === level.id; });
           studentsOfLevel.forEach(function (stu, i) {
             var target = secs[i % secs.length];
@@ -394,7 +394,7 @@
       });
       db.messages.push({
         id: ++msgId, roomId: facultyRoom.id, senderId: tas[0].id, senderName: tas[0].fullName,
-        senderRole: 'Ta', body: 'سيتم نشر مواعيد السكاشن الإضافية قبل نهاية الأسبوع.',
+        senderRole: 'Ta', body: 'سيتم نشر مواعيد Sections الإضافية قبل نهاية الأسبوع.',
         sentAt: '2026-12-10T12:40:00'
       });
 

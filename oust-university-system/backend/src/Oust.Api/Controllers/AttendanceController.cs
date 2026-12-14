@@ -98,7 +98,7 @@ public class AttendanceController : ControllerBase
         var role = User.GetRole();
 
         var section = _db.Sections.FirstOrDefault(s => s.Id == id);
-        if (section == null) return NotFound(new { message = "السكشن غير موجود." });
+        if (section == null) return NotFound(new { message = "Section غير موجود." });
 
         var isDoctorOfLecture = section.Lecture?.DoctorId == userId;
         var isTa = section.TaId == userId;
@@ -204,7 +204,7 @@ public class AttendanceController : ControllerBase
         if (enrollment == null) return NotFound(new { message = "التسجيل غير موجود." });
 
         var section = _db.Sections.FirstOrDefault(s => s.Id == enrollment.SectionId);
-        if (section == null) return NotFound(new { message = "السكشن غير موجود." });
+        if (section == null) return NotFound(new { message = "Section غير موجود." });
 
         // النوع لازم يكون معروف: مفيش تحويل صامت لقيمة تانية
         if (!string.Equals(request.Kind, "Lecture", StringComparison.OrdinalIgnoreCase)
@@ -216,14 +216,14 @@ public class AttendanceController : ControllerBase
         if (role == UserRole.Doctor)
         {
             if (kind != "Lecture")
-                return BadRequest(new { message = "الدكتور بيسجّل حضور المحاضرة فقط. السكشن للمعيد." });
+                return BadRequest(new { message = "الدكتور بيسجّل حضور المحاضرة فقط. Section للمعيد." });
             if (section.Lecture?.DoctorId != userId)
                 return Forbid();
         }
         else
         {
             if (kind != "Section")
-                return BadRequest(new { message = "المعيد بيسجّل حضور السكشن فقط. المحاضرة للدكتور." });
+                return BadRequest(new { message = "المعيد بيسجّل حضور Section فقط. المحاضرة للدكتور." });
             if (section.TaId != userId)
                 return Forbid();
         }

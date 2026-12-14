@@ -127,9 +127,9 @@
     Ta: [
       { id: 'dashboard', label: 'لوحة التحكم', icon: 'home' },
       { id: 'courses', label: 'المقررات', icon: 'book' },
-      { id: 'grades', label: 'رصد درجات السكشن', icon: 'chart' },
+      { id: 'grades', label: 'رصد درجات Section', icon: 'chart' },
       { id: 'advisor', label: 'المستشار الذكي', icon: 'bot' },
-      { id: 'attendance', label: 'حضور السكاشن', icon: 'calendar' },
+      { id: 'attendance', label: 'حضور Sections', icon: 'calendar' },
       { id: 'chat', label: 'رومات الكلية', icon: 'chat' },
       { id: 'profile', label: 'حسابي', icon: 'user' }
     ],
@@ -146,7 +146,7 @@
   var TITLES = {
     dashboard: ['لوحة التحكم', 'نظرة سريعة على حالتك في النظام'],
     courses: ['المقررات', 'المقررات الدراسية ومكوّنات الدرجات'],
-    schedule: ['الجدول الدراسي', 'مواعيد المحاضرات والسكاشن'],
+    schedule: ['الجدول الدراسي', 'مواعيد المحاضرات و Sections'],
     grades: ['الدرجات', 'تفصيل الدرجات ومكوّنات كل مقرر'],
     advisor: ['المستشار الذكي', 'شرح المواضيع واختيار المواد ومراجعة الجدول'],
     chat: ['الشات', 'رومات الكلية والفرقة'],
@@ -154,7 +154,7 @@
     faculties: ['الكليات والفرق', 'هيكل الجامعة وإدارة كلمات المرور'],
     attendance: ['الحضور والغياب', 'نسبتك في كل مقرر مقابل الحد الأدنى 75%'],
     // عنوان شاشة الحضور بيتغيّر حسب الدور: الطالب بيشوف نسبته، والدكتور/المعيد بيسجّلوا.
-    attendanceStaff: ['الحضور والغياب', 'سجّل حضور وغياب طلبة محاضراتك أو سكاشنك'],
+    attendanceStaff: ['الحضور والغياب', 'سجّل حضور وغياب طلبة محاضراتك أو Sections'],
     profile: ['حسابي', 'بياناتك وكلمة المرور']
   };
 
@@ -433,7 +433,7 @@
         '<dl class="kv">' +
         '<dt>الفرق</dt><dd>' + nf(ov.levels) + '</dd>' +
         '<dt>المقررات</dt><dd>' + nf(ov.courses) + '</dd>' +
-        '<dt>السكاشن</dt><dd>' + nf(ov.sections) + '</dd>' +
+        '<dt>Sections</dt><dd>' + nf(ov.sections) + '</dd>' +
         '<dt>التسجيلات</dt><dd>' + nf(ov.enrollments) + '</dd>' +
         '<dt>الرومات</dt><dd>' + nf(ov.rooms) + ' · ' + nf(ov.messages) + ' رسالة</dd>' +
         '</dl></div>';
@@ -470,7 +470,7 @@
     root.innerHTML = '<div class="card"><div class="card-head"><h3>المقررات (' + nf(courses.length) + ')</h3></div>' +
       '<div class="table-wrap"><table class="table"><thead><tr>' +
       '<th>الكود</th><th>المقرر</th><th class="num">الساعات</th><th class="num">الفرقة</th>' +
-      '<th>المتطلب السابق</th><th class="num">السكاشن</th></tr></thead><tbody>' +
+      '<th>المتطلب السابق</th><th class="num">Sections</th></tr></thead><tbody>' +
       courses.map(function (c) {
         return '<tr><td class="mono">' + esc(c.code) + '</td><td>' + esc(c.nameAr) +
           '<div class="small muted">' + esc((c.topics || []).slice(0, 3).join(' · ')) + '</div></td>' +
@@ -493,7 +493,7 @@
         items.push({ kind: 'محاضرة', code: s.courseCode, name: s.courseName, day: s.lectureDay,
           start: s.lectureStartTime, end: s.lectureEndTime, room: s.lectureRoom, who: s.doctorName });
       }
-      items.push({ kind: 'سكشن', code: s.courseCode, name: s.courseName, day: s.day,
+      items.push({ kind: 'Section', code: s.courseCode, name: s.courseName, day: s.day,
         start: s.startTime, end: s.endTime, room: s.room, who: s.taName });
     });
 
@@ -518,7 +518,7 @@
       return '<div class="card"><div class="card-head"><h3>' + esc(day) + '</h3>' +
         '<span class="badge badge-muted">' + list.length + ' موعد</span></div>' +
         (list.length ? '<ul class="list">' + list.map(function (s) {
-          var cls = s.kind === 'سكشن' ? 'badge badge-gold' : 'badge badge-muted';
+          var cls = s.kind === 'Section' ? 'badge badge-gold' : 'badge badge-muted';
           return '<li><div class="grow"><strong>' + esc(s.code || '') + ' — ' + esc(s.name || '') + '</strong>' +
             ' <span class="' + cls + '">' + esc(s.kind) + '</span>' +
             '<div class="small muted">' + esc(s.start) + '-' + esc(s.end) + ' · ' + esc(s.room || '') + '</div>' +
@@ -571,7 +571,7 @@
 
     /* دكتور / معيد: رصد الدرجات */
     var secs = await Api.schedule();
-    var unit = 'سكاشن';
+    var unit = 'Sections';
     if (!secs.length) { root.innerHTML = '<div class="card empty"><h3>مفيش ' + unit + ' مسندة ليك</h3></div>'; return; }
 
     // خريطة الكلية لكل مقرر، عشان خانة اختيار الكلية
@@ -616,7 +616,7 @@
         g.items.map(function (s) {
           // كود المقرر واسمه كمان، عشان سكشنين لمقررين مختلفين في نفس الساعة ما يتلخبطوش
           var text = s.courseCode + (s.courseName ? ' — ' + s.courseName : '') +
-            ' · سكشن ' + s.day + ' ' + s.startTime + (s.room ? ' · قاعة ' + s.room : '');
+            ' · Section ' + s.day + ' ' + s.startTime + (s.room ? ' · قاعة ' + s.room : '');
           return '<option value="' + s.id + '"' + (String(s.id) === String(activeId) ? ' selected' : '') + '>' +
             esc(text) + '</option>';
         }).join('') + '</optgroup>';
@@ -632,7 +632,7 @@
               esc(label(f.nameAr)) + '</option>';
           }).join('') +
         '</select>' +
-        '<label for="sec-select" class="small"><strong>المحاضرة / السكشن:</strong></label>' +
+        '<label for="sec-select" class="small"><strong>المحاضرة / Section:</strong></label>' +
         '<select id="sec-select" class="input" style="max-width:460px">' + options + '</select>' +
         '<div class="row-end"><span class="badge badge-muted" id="roster-count">—</span></div>' +
       '</div></div><div id="roster-box"><div class="card"><div class="skeleton" style="width:50%"></div></div></div>';
@@ -646,7 +646,7 @@
 
     if (emptyFaculty || !activeId) {
       root.querySelector('#roster-count').textContent = '0 طالب';
-      root.querySelector('#roster-box').innerHTML = '<div class="card empty"><h3>مفيش سكاشن في الكلية دي</h3>' +
+      root.querySelector('#roster-box').innerHTML = '<div class="card empty"><h3>مفيش Sections في الكلية دي</h3>' +
         '<p class="small muted">اختار كلية تانية أو «كل الكليات».</p></div>';
       return;
     }
@@ -1051,9 +1051,9 @@
           '<span class="pill">الحد الأدنى ' + nf(data.minimum) + '%</span></div>' +
           (data.belowMinimumCount ? '<div class="notice notice-danger">عندك ' + nf(data.belowMinimumCount) + ' مقرر تحت الحد الأدنى. راجع شؤون الطلاب.</div>' : '') +
           '<div class="table-wrap"><table class="table"><thead><tr>' +
-            '<th>المقرر</th><th>غياب المحاضرة</th><th>النسبة</th><th>غياب السكشن</th><th>النسبة</th><th>الإجمالي</th><th>الحالة</th>' +
+            '<th>المقرر</th><th>غياب المحاضرة</th><th>النسبة</th><th>غياب Section</th><th>النسبة</th><th>الإجمالي</th><th>الحالة</th>' +
           '</tr></thead><tbody>' + (rows || '<tr><td colspan="7">مفيش بيانات.</td></tr>') + '</tbody></table></div>' +
-          '<p class="small muted">الحضور بيتسجل من الدكتور (محاضرة) والمعيد (سكشن). الطالب بيشوف النسبة بس.</p>' +
+          '<p class="small muted">الحضور بيتسجل من الدكتور (محاضرة) والمعيد (Section). الطالب بيشوف النسبة بس.</p>' +
         '</div>';
       return;
     }
@@ -1063,7 +1063,7 @@
     var mine = isDoctor ? await Api.lecturesMine() : await Api.schedule();
     mine = mine || [];
     if (!mine.length) {
-      root.innerHTML = '<div class="card"><div class="muted">مفيش ' + (isDoctor ? 'محاضرات' : 'سكاشن') + ' مسندة ليك.</div></div>';
+      root.innerHTML = '<div class="card"><div class="muted">مفيش ' + (isDoctor ? 'محاضرات' : 'Sections') + ' مسندة ليك.</div></div>';
       return;
     }
 
@@ -1081,7 +1081,7 @@
       var when = [s.day, s.startTime].filter(Boolean).join(' ');
       // القاعة بتميّز سكشنين لنفس المقرر في نفس اليوم والساعة
       var where = s.room ? ' · قاعة ' + s.room : '';
-      var kind = (isDoctor ? 'محاضرة' : 'سكشن') + (when ? ' ' + when : '') + where;
+      var kind = (isDoctor ? 'محاضرة' : 'Section') + (when ? ' ' + when : '') + where;
       var name = s.courseName ? ' — ' + s.courseName : '';
       var fac = facultyOf[s.courseCode] ? ' · ' + facultyOf[s.courseCode] : '';
       return '<option value="' + s.id + '">' + esc(s.courseCode + name + fac + ' · ' + kind) + '</option>';
@@ -1090,7 +1090,7 @@
     root.innerHTML =
       '<div class="card"><div class="card-head"><h3>كشف الحضور</h3>' +
         '<select id="att-section" class="input">' + options + '</select></div>' +
-        '<div id="att-body" class="muted">اختار سكشن.</div></div>';
+        '<div id="att-body" class="muted">اختار Section.</div></div>';
 
     var select = root.querySelector('#att-section');
     var body = root.querySelector('#att-body');
@@ -1127,7 +1127,7 @@
         '</div>';
 
       body.innerHTML = toolbar + '<div class="table-wrap"><table class="table"><thead><tr>' +
-        '<th class="att-code">الكود</th><th>الاسم</th><th class="att-count">غياب محاضرة</th><th class="att-count">غياب سكشن</th><th>النسبة</th><th>الحالة</th><th>غياب / حضور</th>' +
+        '<th class="att-code">الكود</th><th>الاسم</th><th class="att-count">غياب محاضرة</th><th class="att-count">غياب Section</th><th>النسبة</th><th>الحالة</th><th>غياب / حضور</th>' +
         '</tr></thead><tbody>' + rows + '</tbody></table></div>';
 
       body.querySelectorAll('[data-mark]').forEach(function (btn) {

@@ -142,17 +142,17 @@ public class DashboardController : ControllerBase
 
         dashboard.Stats.Add(new StatDto
         {
-            Label = isDoctor ? "المحاضرات المسندة" : "السكاشن المسندة",
+            Label = isDoctor ? "المحاضرات المسندة" : "Sections المسندة",
             Value = isDoctor ? lectures.Count : sections.Count,
-            Foot = isDoctor ? "دكتور المادة" : "معيد السكشن"
+            Foot = isDoctor ? "دكتور المادة" : "معيد Section"
         });
-        dashboard.Stats.Add(new StatDto { Label = "عدد الطلاب", Value = studentCount, Foot = isDoctor ? "في سكاشن محاضراتك" : "في سكاشنك" });
+        dashboard.Stats.Add(new StatDto { Label = "عدد الطلاب", Value = studentCount, Foot = isDoctor ? "في Sections محاضراتك" : "في Sections" });
         dashboard.Stats.Add(new StatDto { Label = "المقررات", Value = courseCount, Foot = "مقررات الترم" });
         dashboard.Stats.Add(new StatDto { Label = "رومات الكلية", Value = rooms, Foot = "متاحة للمحادثة" });
 
         dashboard.Cards.Add(new CardDto
         {
-            Title = isDoctor ? "محاضراتك" : "سكاشنك",
+            Title = isDoctor ? "محاضراتك" : "Sections",
             Type = "schedule",
             Items = isDoctor
                 ? lectures.Take(5).Select(l => new CardItemDto
@@ -162,7 +162,7 @@ public class DashboardController : ControllerBase
                 }).ToList()
                 : sections.Take(5).Select(s => new CardItemDto
                 {
-                    Title = $"{s.Course?.Code} — {s.Course?.NameAr} · سكشن {s.Id}",
+                    Title = $"{s.Course?.Code} — {s.Course?.NameAr} · Section {s.Id}",
                     Meta = $"{s.Day} {s.StartTime}-{s.EndTime} · {s.Room}"
                 }).ToList()
         });

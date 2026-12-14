@@ -418,7 +418,7 @@ public class AdminController : ControllerBase
     public async Task<IActionResult> AssignSectionTa(int id, [FromBody] AssignStaffRequest request)
     {
         var section = await _db.Sections.FirstOrDefaultAsync(s => s.Id == id);
-        if (section == null) return NotFound(new { message = "السكشن غير موجود." });
+        if (section == null) return NotFound(new { message = "Section غير موجود." });
         var ta = await _db.Users.FirstOrDefaultAsync(u => u.Id == request.StaffId && u.Role == UserRole.Ta);
         if (ta == null) return BadRequest(new { message = "المعيد غير موجود." });
 
@@ -439,7 +439,7 @@ public class AdminController : ControllerBase
         {
             var hasSections = await _db.Sections.AnyAsync(s => s.TaId == id) || await _db.Lectures.AnyAsync(l => l.DoctorId == id);
             if (hasSections)
-                return BadRequest(new { message = "الدكتور/المعيد مسند لسكاشن. لازم تعيد إسناد السكاشن الأول." });
+                return BadRequest(new { message = "الدكتور/المعيد مسند لSections. لازم تعيد إسناد Sections الأول." });
         }
 
         // رسائل الشات مرتبطة بالمستخدم بقيود Restrict — نمسحها الأول.

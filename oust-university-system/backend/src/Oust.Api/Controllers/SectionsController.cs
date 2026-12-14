@@ -69,7 +69,7 @@ public class SectionsController : ControllerBase
             .FirstOrDefaultAsync(s => s.Id == id);
 
         if (section == null || section.Course == null)
-            return NotFound(new { message = "السكشن غير موجود." });
+            return NotFound(new { message = "Section غير موجود." });
 
         if (role != UserRole.Admin && section.Lecture?.DoctorId != userId && section.TaId != userId)
             return Forbid();
