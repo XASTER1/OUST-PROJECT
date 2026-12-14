@@ -239,23 +239,23 @@ public static class SectionPlanner
             }
 
             // ---------- 3) توزيع المعيدين ----------
-            var tasByFaculty = db.Users.Items
-                .Where(u => u.Role == UserRole.Ta && u.FacultyId.HasValue)
-                .GroupBy(u => u.FacultyId!.Value)
-                .ToDictionary(g => g.Key, g => g.Select(u => u.Id).OrderBy(id => id).ToList());
-            var taLoad = tasByFaculty.SelectMany(kv => kv.Value).ToDictionary(id => id, _ => 0);
+            // كل المعيدين في النظام بيدخلوا التوزيع، والأولوية لمعيد نفس الكلية،
+            // والتوزيع على الأقل تحميلًا عشان الفروق تبقى صغيرة.
+            var allTas = db.Users.Items.Where(u => u.Role == UserRole.Ta).Select(u => u.Id).OrderBy(id => id).ToList();
+            var taFaculty = db.Users.Items.Where(u => u.Role == UserRole.Ta)
+                .ToDictionary(u => u.Id, u => u.FacultyId ?? 0);
+            var taLoad = allTas.ToDictionary(id => id, _ => 0);
 
-            // خفاجي يفضل على سكاشن مادة هياكل البيانات (CS211) — أول 4 سكاشن منها
             const int khafagyId = 8;
             var dataStructures = db.Courses.Items.FirstOrDefault(c => c.Code == "CS211");
-            var kept = 0;
             if (dataStructures != null)
             {
+                var kept = 0;
                 foreach (var section in db.Sections.Items.Where(s => s.CourseId == dataStructures.Id).OrderBy(s => s.Id))
                 {
                     if (kept >= 4) break;
                     section.TaId = khafagyId;
-                    taLoad[khafagyId] = taLoad.TryGetValue(khafagyId, out var l0) ? l0 + 1 : 1;
+                    taLoad[khafagyId] = (taLoad.TryGetValue(khafagyId, out var l0) ? l0 : 0) + 1;
                     kept++;
                 }
             }
@@ -263,9 +263,13 @@ public static class SectionPlanner
             foreach (var section in db.Sections.Items.OrderBy(s => s.CourseId).ThenBy(s => s.Id))
             {
                 if (section.TaId == khafagyId) continue;
-                if (!facultyByCourse.TryGetValue(section.CourseId, out var facultyId)) continue;
-                if (!tasByFaculty.TryGetValue(facultyId, out var tas) || tas.Count == 0) continue;
-                var best = tas.OrderBy(id => taLoad.TryGetValue(id, out var load) ? load : 0).ThenBy(id => id).First();
+                facultyByCourse.TryGetValue(section.CourseId, out var facultyId);
+                var best = allTas
+                    .OrderBy(id => taFaculty.TryGetValue(id, out var f) && f == facultyId ? 0 : 1)
+                    .ThenBy(id => taLoad.TryGetValue(id, out var load) ? load : 0)
+                    .ThenBy(id => id)
+                    .FirstOrDefault();
+                if (best == 0) continue;
                 section.TaId = best;
                 taLoad[best] = (taLoad.TryGetValue(best, out var l) ? l : 0) + 1;
             }
