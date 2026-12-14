@@ -566,6 +566,20 @@
       return delay({ ok: true, saved: saved });
     },
 
+    undoAttendance: function (payload) {
+      var kind = String(payload.kind || '').toLowerCase() === 'lecture' ? 'Lecture' : 'Section';
+      var refId = Number(payload.refId);
+      var date = payload.sessionDate ? String(payload.sessionDate).slice(0, 10) : new Date().toISOString().slice(0, 10);
+      var db = global.DemoData.get();
+      var before = db.attendance.length;
+      db.attendance = db.attendance.filter(function (a) {
+        return !(a.kind === kind && Number(a.refId) === refId && a.sessionDate === date);
+      });
+      var removed = before - db.attendance.length;
+      global.DemoData.save(db);
+      return delay({ ok: true, removed: removed, students: removed });
+    },
+
     overview: function () {
       var db = Demo.db();
       return delay({
@@ -885,6 +899,11 @@
       return this.mode === 'api'
         ? request('/api/attendance/bulk', { method: 'POST', body: payload })
         : Demo.recordAttendanceBulk(payload);
+    },
+    undoAttendance: function (payload) {
+      return this.mode === 'api'
+        ? request('/api/attendance/undo', { method: 'POST', body: payload })
+        : Demo.undoAttendance(payload);
     },
     lecturesMine: function () {
       return this.mode === 'api' ? request('/api/lectures/mine') : Promise.resolve([]);
