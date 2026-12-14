@@ -150,6 +150,7 @@ public static class ExcelEntityMap
         .Col("Reason", e => e.Reason, (e, v) => e.Reason = string.IsNullOrWhiteSpace(v) ? "Attendance" : v)
         .Col("Note", e => e.Note, (e, v) => e.Note = v ?? "")
         .Col("CreatedById", e => CellValues.Text(e.CreatedById), (e, v) => e.CreatedById = CellValues.Int(v))
+        .Col("CreatedByRole", e => e.CreatedByRole, (e, v) => e.CreatedByRole = v ?? "")
         .Col("CreatedAt", e => CellValues.Text(e.CreatedAt), (e, v) => e.CreatedAt = CellValues.Date(v, DateTime.UtcNow))
         .Col("SeenByStudent", e => CellValues.Text(e.SeenByStudent), (e, v) => e.SeenByStudent = CellValues.Bool(v));
 

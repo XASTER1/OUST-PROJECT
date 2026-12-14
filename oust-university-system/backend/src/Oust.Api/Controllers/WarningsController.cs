@@ -18,9 +18,12 @@ public class WarningsController : ControllerBase
     private readonly ExcelDataContext _db;
     public WarningsController(ExcelDataContext db) => _db = db;
 
-    /// <summary>الأدمن بيبعت إنذار.</summary>
+    /// <summary>
+    /// إرسال إنذار: الأدمن لأي مادة، والدكتور/المعيد لمادة بيدرّسوها فعلًا.
+    /// التحقق من «بيدرّسها» بيحصل هنا في السيرفر، مش بإخفاء الزر في الواجهة.
+    /// </summary>
     [HttpPost]
-    [Authorize(Roles = "Admin")]
+    [Authorize(Roles = "Admin,Doctor,Ta")]
     public async Task<IActionResult> Create([FromBody] CreateWarningRequest request)
     {
         if (request == null || request.StudentId <= 0)
@@ -34,6 +37,15 @@ public class WarningsController : ControllerBase
         if (course == null)
             return BadRequest(new { message = "اختار المادة." });
 
+        var issuerId = User.GetUserId();
+        var issuerRole = User.GetRole();
+        if (issuerRole == UserRole.Doctor &&
+            !_db.Lectures.Any(l => l.CourseId == course.Id && l.DoctorId == issuerId))
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "لا يمكنك إرسال إنذار في مادة لا تدرّسها." });
+        if (issuerRole == UserRole.Ta &&
+            !_db.Sections.Any(s => s.CourseId == course.Id && s.TaId == issuerId))
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "لا يمكنك إرسال إنذار في مادة لا تدرّسها." });
+
         var reason = string.Equals(request.Reason, "WeakResults", StringComparison.OrdinalIgnoreCase)
             ? "WeakResults" : "Attendance";
 
@@ -44,7 +56,8 @@ public class WarningsController : ControllerBase
             CourseName = course.NameAr,
             Reason = reason,
             Note = (request.Note ?? string.Empty).Trim(),
-            CreatedById = User.GetUserId(),
+            CreatedById = issuerId,
+            CreatedByRole = issuerRole.ToString(),
             CreatedAt = DateTime.UtcNow,
             SeenByStudent = false
         };

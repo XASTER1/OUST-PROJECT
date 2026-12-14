@@ -13,6 +13,9 @@ public class AcademicWarning
 
     public string Note { get; set; } = string.Empty;
     public int CreatedById { get; set; }
+
+    /// <summary>Admin أو Doctor أو Ta — مين اللي بعت الإنذار.</summary>
+    public string CreatedByRole { get; set; } = string.Empty;
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public bool SeenByStudent { get; set; }
 }
