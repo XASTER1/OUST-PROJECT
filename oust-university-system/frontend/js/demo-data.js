@@ -7,7 +7,7 @@
   'use strict';
 
   /* كلمة مرور واحدة لكل حسابات الديمو (طالب/معيد/دكتور/أدمن) */
-  var SHARED_PASSWORD = 'Oust@2026';
+  var SHARED_PASSWORD = 'demo'; // بيانات عرض محلية بس — مفيش حسابات حقيقية هنا
   function tempPasswordFor(code) {
     return SHARED_PASSWORD;
   }

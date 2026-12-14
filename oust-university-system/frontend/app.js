@@ -704,8 +704,10 @@
     if (isAdmin) {
       var all = await Api.courses();
       courses = all.map(function (c) { return { code: c.code, name: c.nameAr }; });
-      var page = await Api.students({ page: 1, pageSize: 50 });
-      students = page.rows.map(function (r) { return { id: r.id, code: r.code, fullName: r.fullName }; });
+      var page = await Api.students({ page: 1, pageSize: 200 });
+      students = page.rows
+        .filter(function (r) { return r.role === 'Student'; })
+        .map(function (r) { return { id: r.id, code: r.code, fullName: r.fullName }; });
     } else {
       var mine = await Api.schedule();
       var seen = {};
@@ -1028,7 +1030,7 @@
           title: 'إعادة تعيين كلمة مرور الفرقة',
           body: '<div class="notice notice-warn" style="margin-bottom:.9rem">هتغيّر كلمة مرور كل طلاب <strong>' + esc(label) +
             '</strong> (450 طالب) لكلمة واحدة، وهيُطلب منهم تغييرها أول دخول.</div>' +
-            '<div class="field"><label for="rp-pass">كلمة المرور الجديدة</label><input id="rp-pass" type="text" value="Oust@2026"></div>' +
+            '<div class="field"><label for="rp-pass">كلمة المرور الجديدة</label><input id="rp-pass" type="text" autocomplete="new-password"></div>' +
             '<p id="rp-err" class="form-error" hidden></p>',
           footer: '<button class="btn btn-ghost" type="button" data-close="1">إلغاء</button>' +
             '<button class="btn btn-primary" type="button" id="rp-save">تأكيد</button>',
