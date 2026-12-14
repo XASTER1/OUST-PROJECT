@@ -324,9 +324,10 @@ public class ExamsController : ControllerBase
         var enrollments = _db.Enrollments.Where(e => e.StudentId == studentId).ToList();
         var courseIds = enrollments.Select(e => e.CourseId).Distinct().ToList();
 
-        // العزل: كلية الطالب وفرقته فقط، وبس المقررات اللي هو مسجّل فيها.
+        // جدول الامتحانات بيتحدد بالتسجيل مش بفرقة الطالب: الطالب بيشوف امتحانات المقررات
+        // اللي هو مسجّل فيها بس — حتى لو المقرر بتاع فرقة تانية — وعمره ما بيشوف كلية تانية.
         var exams = _db.Exams
-            .Where(e => e.FacultyId == facultyId && e.LevelNumber == levelNumber && courseIds.Contains(e.CourseId))
+            .Where(e => e.FacultyId == facultyId && courseIds.Contains(e.CourseId))
             .OrderBy(e => e.ExamDate)
             .ToList();
 
