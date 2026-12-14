@@ -15,6 +15,26 @@ public class WarningsController : ControllerBase
     private readonly ExcelDataContext _db;
     public WarningsController(ExcelDataContext db) => _db = db;
 
+    /// <summary>السكاشن اللي المستخدم ده مسموح له بيها في المادة: الأدمن كلها، الدكتور سكاشن محاضراته، المعيد سكاشنه.</summary>
+    private List<int> AllowedSections(Course course)
+    {
+        var role = User.GetRole();
+        var userId = User.GetUserId();
+
+        var sections = _db.Sections.Where(s => s.CourseId == course.Id);
+        if (role == UserRole.Doctor)
+        {
+            var myLectures = _db.Lectures.Where(l => l.CourseId == course.Id && l.DoctorId == userId)
+                                         .Select(l => l.Id).ToList();
+            sections = sections.Where(s => myLectures.Contains(s.LectureId));
+        }
+        else if (role == UserRole.Ta)
+        {
+            sections = sections.Where(s => s.TaId == userId);
+        }
+        return sections.Select(s => s.Id).ToList();
+    }
+
     /// <summary>الأدمن لأي مادة، والدكتور أو المعيد لمادة بيدرّسها بس — والتحقق هنا في السيرفر.</summary>
     [HttpPost]
     [Authorize(Roles = "Admin,Doctor,Ta")]
@@ -33,6 +53,14 @@ public class WarningsController : ControllerBase
 
         var issuerId = User.GetUserId();
         var issuerRole = User.GetRole();
+        var allowedSections = AllowedSections(course);
+        if (allowedSections.Count == 0)
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "لا يمكنك إرسال إنذار في مادة لا تدرّسها." });
+
+        var enrolled = _db.Enrollments.Any(e => e.StudentId == student.Id && allowedSections.Contains(e.SectionId));
+        if (!enrolled)
+            return BadRequest(new { message = "الطالب مش مسجّل في المادة دي عندك." });
+
         if (issuerRole == UserRole.Doctor &&
             !_db.Lectures.Any(l => l.CourseId == course.Id && l.DoctorId == issuerId))
             return StatusCode(StatusCodes.Status403Forbidden, new { message = "لا يمكنك إرسال إنذار في مادة لا تدرّسها." });
@@ -70,6 +98,43 @@ public class WarningsController : ControllerBase
 
         await _db.SaveChangesAsync();
         return Ok(new { ok = true, id = warning.Id, studentId = student.Id, courseCode = course.Code, reason });
+    }
+
+    /// <summary>الطلبة المسجّلين في مادة معيّنة والمسموح للمستخدم ده بيهم — البحث على السيرفر فوق كل طلبة المادة.</summary>
+    [HttpGet("candidates")]
+    [Authorize(Roles = "Admin,Doctor,Ta")]
+    public IActionResult Candidates([FromQuery] string courseCode, [FromQuery] string? q, [FromQuery] int take = 200)
+    {
+        if (take < 1 || take > 500) take = 200;
+        var course = _db.Courses.FirstOrDefault(c => c.Code == courseCode);
+        if (course == null) return BadRequest(new { message = "اختار المادة." });
+
+        var sections = AllowedSections(course);
+        if (sections.Count == 0) return Ok(new { total = 0, returned = 0, rows = Array.Empty<object>() });
+
+        var studentIds = _db.Enrollments
+            .Where(e => sections.Contains(e.SectionId))
+            .Select(e => e.StudentId)
+            .Distinct()
+            .ToList();
+
+        var students = _db.Users
+            .Where(u => u.Role == UserRole.Student && studentIds.Contains(u.Id))
+            .ToList();
+
+        if (!string.IsNullOrWhiteSpace(q))
+        {
+            var term = q.Trim();
+            students = students.Where(u => ArabicSearch.Matches(u.Username, term) || ArabicSearch.Matches(u.FullName, term)).ToList();
+        }
+
+        var total = students.Count;
+        var rows = students
+            .OrderBy(u => u.Username)
+            .Take(take)
+            .Select(u => new { studentId = u.Id, code = u.Username, fullName = u.FullName })
+            .ToList();
+        return Ok(new { total, returned = rows.Count, rows });
     }
 
     /// <summary>إنذارات طالب معيّن — للأدمن.</summary>
