@@ -662,13 +662,13 @@
       '<div class="card"><div class="card-head"><h3>الحسابات</h3>' +
         '<div class="row-end"><span class="small muted">صفحة ' + page + ' من ' + pages + '</span></div></div>' +
       '<div class="table-wrap"><table class="table"><thead><tr>' +
-      '<th class="num">#</th><th>الكود</th><th>الاسم</th><th>الكلية</th><th class="num">الفرقة</th>' +
-      '<th class="num">المعدل</th><th class="num">الحالة</th><th class="num">إجراءات</th></tr></thead><tbody>' +
+      '<th class="num hide-sm">#</th><th>الكود</th><th>الاسم</th><th class="hide-sm">الكلية</th><th class="num hide-sm">الفرقة</th>' +
+      '<th class="num hide-sm">المعدل</th><th class="num">الحالة</th><th class="num">إجراءات</th></tr></thead><tbody>' +
       (data.rows.length ? data.rows.map(function (r, i) {
-        return '<tr><td class="num">' + ((page - 1) * data.pageSize + i + 1) + '</td>' +
+        return '<tr><td class="num hide-sm">' + ((page - 1) * data.pageSize + i + 1) + '</td>' +
           '<td class="mono small">' + esc(r.code) + '</td><td>' + esc(r.fullName) + '</td>' +
-          '<td class="small">' + esc(label(r.facultyName)) + '</td><td class="num">' + esc(r.levelNumber || '—') + '</td>' +
-          '<td class="num">' + (r.gpa ? Number(r.gpa).toFixed(2) : '—') + '</td>' +
+          '<td class="small hide-sm">' + esc(label(r.facultyName)) + '</td><td class="num hide-sm">' + esc(r.levelNumber || '—') + '</td>' +
+          '<td class="num hide-sm">' + (r.gpa ? Number(r.gpa).toFixed(2) : '—') + '</td>' +
           '<td class="num"><span class="badge ' + (r.active ? 'badge-green' : 'badge-red') + '">' + (r.active ? 'نشط' : 'موقوف') + '</span></td>' +
           '<td class="num"><button class="btn btn-danger btn-sm" type="button" data-del="' + r.id + '" data-name="' + esc(r.fullName) + '">حذف</button></td></tr>';
       }).join('') : '<tr><td colspan="8" class="table-empty">مفيش نتائج مطابقة.</td></tr>') +
