@@ -123,6 +123,25 @@ for path in ("/api/fees", "/api/warnings", "/api/fees/mine", "/api/warnings/mine
     status, _ = call("GET", path)
     check("wall: %s rejects a request with no token" % path, status == 401, status)
 
+# --- login: no username enumeration ---
+status_a, body_a = call("POST", "/api/auth/login", {"username": "CS-1-0001", "password": "wrong-password"})
+status_b, body_b = call("POST", "/api/auth/login", {"username": "NO-SUCH-USER", "password": "wrong-password"})
+check("login: wrong password and unknown user return the same status", status_a == status_b == 401, (status_a, status_b))
+check("login: the two answers carry the same message",
+      body_a.get("message") == body_b.get("message"), (body_a.get("message"), body_b.get("message")))
+
+# --- login: lockout after repeated failures ---
+locked_user = "CS-1-0450"
+last = None
+for _ in range(10):
+    last_status, last = call("POST", "/api/auth/login", {"username": locked_user, "password": "wrong-password"})
+status_locked, body_locked = call("POST", "/api/auth/login", {"username": locked_user, "password": "wrong-password"})
+check("login: repeated failures end in 429", status_locked == 429, (status_locked, body_locked))
+check("login: the lockout answer says how long to wait",
+      isinstance(body_locked.get("retryAfterSeconds"), int) and body_locked["retryAfterSeconds"] > 0, body_locked)
+status_correct, _ = call("POST", "/api/auth/login", {"username": locked_user, "password": "Oust@2026"})
+check("login: even the right password is refused while locked", status_correct == 429, status_correct)
+
 print()
 print("%d passed, %d failed" % (len(PASS), len(FAIL)))
 if FAIL:

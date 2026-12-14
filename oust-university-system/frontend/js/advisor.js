@@ -266,7 +266,7 @@
       bullets.push('عندك ' + picked.length + ' مقرر متاح مناسب لمستواك (' + total + ' ساعة معتمدة من أصل ' + maxHours + ' كحد أقصى للتحميل):');
       picked.forEach(function (c) {
         bullets.push('• ' + c.nameAr + ' (' + c.code + ') — ' + c.creditHours + ' ساعات' +
-          (c.prerequisiteCode ? '، متطلب سابق ' + c.prerequisiteCode + ' ✔' : '، مفيش متطلب سابق'));
+          (c.prerequisiteCode ? '، متطلب سابق ' + c.prerequisiteCode : '، مفيش متطلب سابق'));
       });
     } else {
       bullets.push('كل مقررات مستواك مسجّل فيها بالفعل. راجع صفحة "موادي" أو كلّم شؤون الطلاب لو محتاج تحميل إضافي.');

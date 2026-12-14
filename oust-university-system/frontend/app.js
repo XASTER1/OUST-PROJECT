@@ -375,7 +375,8 @@
       /* الحاوية بتتحط نفسها في الصفحة (display:contents) بدل ما ننقل أبنائها،
          عشان العروض اللي بتحتفظ بـ root وتدوّر على عناصرها بعد الرسم تفضل شغالة. */
       root.appendChild(holder);
-      root.focus();
+      // الفوكس للقارئ الشاشي من غير ما الصفحه تتزحلق تحت الهيدر
+      root.focus({ preventScroll: true });
     }).catch(function (err) {
       if (token !== state.renderId) return;
       // 403 معناه الشاشة دي مش من صلاحيات الدور الحالي: رسالة عربية مفهومة بدل نص الخطأ.

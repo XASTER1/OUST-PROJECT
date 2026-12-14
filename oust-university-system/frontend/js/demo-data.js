@@ -15,10 +15,10 @@
   var SEMESTER = 'خريف 2026';
 
   var FACULTIES = [
-    { id: 1, code: 'ENG', nameAr: 'كلية الهندسة', nameEn: 'Faculty of Engineering', icon: '⚙' },
-    { id: 2, code: 'CS', nameAr: 'كلية الحاسبات والمعلومات', nameEn: 'Faculty of Computers & Information', icon: '💻' },
-    { id: 3, code: 'BUS', nameAr: 'كلية الأعمال', nameEn: 'Faculty of Business', icon: '📊' },
-    { id: 4, code: 'PHR', nameAr: 'كلية الصيدلة', nameEn: 'Faculty of Pharmacy', icon: '💊' }
+    { id: 1, code: 'ENG', nameAr: 'كلية الهندسة', nameEn: 'Faculty of Engineering', icon: 'gear' },
+    { id: 2, code: 'CS', nameAr: 'كلية الحاسبات والمعلومات', nameEn: 'Faculty of Computers & Information', icon: 'laptop' },
+    { id: 3, code: 'BUS', nameAr: 'كلية الأعمال', nameEn: 'Faculty of Business', icon: 'chart' },
+    { id: 4, code: 'PHR', nameAr: 'كلية الصيدلة', nameEn: 'Faculty of Pharmacy', icon: 'pill' }
   ];
 
   var LEVEL_NAMES = ['الفرقة الأولى', 'الفرقة الثانية', 'الفرقة الثالثة', 'الفرقة الرابعة'];
