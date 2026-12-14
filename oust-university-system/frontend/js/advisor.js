@@ -400,10 +400,18 @@
 
   /* ------------------------- نوايا المستشار ------------------------- */
 
+  function matchesTopic(message, topic) {
+    var text = normalize(message || ''), ar = normalize(topic || ''), en = normalize(englishTopic(topic || ''));
+    return (ar && text.indexOf(ar) >= 0) || (en && text.indexOf(en) >= 0);
+  }
+
   function explain(ctx, course, topicHint) {
-    var g = glossaryFor(topicHint || '') || glossaryFor(ctx.message || '');
-    var lines = [];
-    var bullets = [];
+    var topics = (course && course.topics) || [];
+    var askedTopic = null;
+    for (var i = 0; i < topics.length; i++) if (matchesTopic(ctx.message, topics[i])) { askedTopic = topics[i]; break; }
+    var g = glossaryFor(topicHint || '') || glossaryFor(ctx.message || '') ||
+            (askedTopic ? null : glossaryFor(topics.join('|')));
+    var lines = [], bullets = [];
 
     if (g) {
       bullets.push('**' + g.title + '** — ' + g.simple);
@@ -411,22 +419,25 @@
       bullets.push('نصيحة مذاكرة: ' + g.tip);
       lines.push('شرح مبسّط لـ' + g.title + (course ? ' (مقرر ' + course.nameAr + ')' : '') + ':');
     } else if (course) {
-      var topic = (course.topics && course.topics[0]) || course.nameAr;
+      var covered = topics.filter(function (t) { return glossaryFor(t); }).map(englishTopic);
+      var named = askedTopic ? englishTopic(askedTopic) : null;
       bullets.push('**' + course.nameAr + '** (' + course.code + ') — ' + course.creditHours + ' ساعات معتمدة، ' + (course.description || ''));
-      bullets.push('المحاور: ' + (course.topics || []).map(englishTopic).join('، ') + '.');
-      bullets.push('الموضوع اللي سألت عنه (' + englishTopic(topic) + ') هو أول محور في المقرر، وده مدخلك لباقي المحاور.');
-      bullets.push('خطة مذاكرة: ابدأ بتعريف المحور، بعدها مثال محلول، وبعدها حل مسألتين لوحدك من غير ما تبص على الحل.');
-      lines.push('مفيش شرح محفوظ للموضوع ده بالظبط، لكن ده كل اللي عندي عن المقرر نفسه:');
+      if (topics.length) bullets.push('المحاور: ' + topics.map(englishTopic).join('، ') + '.');
+      if (covered.length) bullets.push('المواضيع اللي عندي شرح ليها في المقرر ده: ' + covered.join('، ') + '.');
+      bullets.push('خطة مذاكرة: ابدأ بتعريف ' + (named || 'المحور') + ' من المحاور اللي فوق، بعدها مثال محلول، وبعدها حل مسألتين لوحدك من غير ما تبص على الحل.');
+      lines.push(named ? 'مفيش شرح محفوظ لـ' + named + ' عندي لحد الآن، ومش هشرحلك موضوع تاني مكانه:'
+                       : 'مفيش شرح محفوظ للموضوع ده عندي لحد الآن:');
     } else {
       bullets.push('مش لاقي المقرر أو الموضوع ده في بياناتك. اكتب كود المقرر (مثال: CS211) أو اسم الموضوع (مثال: Stack، Normalization، الجداول).');
       lines.push('محتاج أعرف تقصد إيه بالظبط عشان أشرح صح:');
     }
 
+    var nextChip = askedTopic ? englishTopic(askedTopic) : englishTopic(topics[0] || 'Stack');
     return {
       intent: 'explain',
       answer: lines.join('\n'),
       bullets: bullets,
-      suggestions: ['اشرحلي ' + englishTopic((course && course.topics && course.topics[0]) || 'Stack'), 'اقترح مواد الترم الجاي', 'في تعارض في جدولي؟']
+      suggestions: ['اشرحلي ' + nextChip, 'اقترح مواد الترم الجاي', 'في تعارض في جدولي؟']
     };
   }
 

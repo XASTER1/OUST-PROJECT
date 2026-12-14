@@ -489,7 +489,12 @@ public class RuleBasedAdvisorService : IAiAdvisorService
 
     private static AdvisorReply Explain(AdvisorContext context, AdvisorCourse course, string message)
     {
-        var concept = FindConcept(message) ?? FindConcept(course?.Topics ?? string.Empty);
+        var topics = course != null ? SplitTopics(course.Topics) : Array.Empty<string>();
+        var askedTopic = topics.FirstOrDefault(t => MatchesTopic(message, t));
+
+        // لو الطالب سمّى محورًا بعينه ومفيش شرح محفوظ ليه، ما نجاوبش بشرح محور تاني مكانه.
+        var concept = FindConcept(message)
+                      ?? (askedTopic == null ? FindConcept(course?.Topics ?? string.Empty) : null);
         var reply = new AdvisorReply { Intent = "explain" };
 
         if (concept != null)
@@ -502,15 +507,17 @@ public class RuleBasedAdvisorService : IAiAdvisorService
         }
         else if (course != null)
         {
-            var topics = SplitTopics(course.Topics);
-            reply.Answer = "مفيش شرح محفوظ للموضوع ده بالظبط، لكن ده كل اللي عندي عن المقرر نفسه:";
+            var covered = topics.Where(t => FindConcept(t) != null).Select(EnglishTopic).Distinct().ToList();
+            var named = askedTopic != null ? EnglishTopic(askedTopic) : null;
+            reply.Answer = named != null
+                ? $"مفيش شرح محفوظ لـ{named} عندي لحد الآن، ومش هشرحلك موضوع تاني مكانه:"
+                : "مفيش شرح محفوظ للموضوع ده عندي لحد الآن:";
             reply.Bullets.Add($"**{course.NameAr}** ({course.Code}) — {course.CreditHours} ساعات معتمدة. {course.Description}");
             if (topics.Length > 0)
-            {
                 reply.Bullets.Add("المحاور: " + string.Join("، ", topics.Select(EnglishTopic)) + ".");
-                reply.Bullets.Add($"الموضوع اللي سألت عنه ({EnglishTopic(topics[0])}) هو أول محور في المقرر، وده مدخلك لباقي المحاور.");
-            }
-            reply.Bullets.Add("خطة مذاكرة: ابدأ بتعريف المحور، بعدها مثال محلول، وبعدها حل مسألتين لوحدك من غير ما تبص على الحل.");
+            if (covered.Count > 0)
+                reply.Bullets.Add("المواضيع اللي عندي شرح ليها في المقرر ده: " + string.Join("، ", covered) + ".");
+            reply.Bullets.Add("خطة مذاكرة: ابدأ بتعريف " + (named ?? "المحور") + " من المحاور اللي فوق، بعدها مثال محلول، وبعدها حل مسألتين لوحدك من غير ما تبص على الحل.");
         }
         else
         {
@@ -518,10 +525,24 @@ public class RuleBasedAdvisorService : IAiAdvisorService
             reply.Bullets.Add("مش لاقي المقرر أو الموضوع ده في بياناتك. اكتب كود المقرر (مثال: CS211) أو اسم الموضوع (مثال: Stack، Normalization).");
         }
 
-        reply.Suggestions.Add("اشرحلي " + (course != null && SplitTopics(course.Topics).Length > 0 ? EnglishTopic(SplitTopics(course.Topics)[0]) : "Stack و Queue"));
+        var nextChip = askedTopic != null
+            ? EnglishTopic(askedTopic)
+            : (course != null && topics.Length > 0 ? EnglishTopic(topics[0]) : "Stack و Queue");
+        reply.Suggestions.Add("اشرحلي " + nextChip);
         reply.Suggestions.Add("اقترح مواد الترم الجاي");
         reply.Suggestions.Add("في تعارض في جدولي؟");
         return reply;
+    }
+
+    /// <summary>هل الطالب سمّى المحور ده في سؤاله (بالعربي زي البيانات أو بالإنجليزي زي العرض)؟</summary>
+    private static bool MatchesTopic(string message, string topic)
+    {
+        if (string.IsNullOrWhiteSpace(message) || string.IsNullOrWhiteSpace(topic)) return false;
+        var text = Normalize(message);
+        var ar = Normalize(topic);
+        var en = Normalize(EnglishTopic(topic));
+        return (ar.Length > 0 && text.Contains(ar, StringComparison.Ordinal))
+               || (en.Length > 0 && text.Contains(en, StringComparison.Ordinal));
     }
 
     private static AdvisorReply Recommend(AdvisorContext context)
