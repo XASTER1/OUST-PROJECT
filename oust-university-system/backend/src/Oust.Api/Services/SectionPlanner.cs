@@ -242,6 +242,7 @@ public static class SectionPlanner
             // كل المعيدين في النظام بيدخلوا التوزيع، والأولوية لمعيد نفس الكلية،
             // والتوزيع على الأقل تحميلًا عشان الفروق تبقى صغيرة.
             var allTas = db.Users.Items.Where(u => u.Role == UserRole.Ta).Select(u => u.Id).OrderBy(id => id).ToList();
+            var courseCodeById = db.Courses.Items.ToDictionary(c => c.Id, c => c.Code);
             var taFaculty = db.Users.Items.Where(u => u.Role == UserRole.Ta)
                 .ToDictionary(u => u.Id, u => u.FacultyId ?? 0);
             var taLoad = allTas.ToDictionary(id => id, _ => 0);
@@ -269,17 +270,47 @@ public static class SectionPlanner
             // سقف لكل معيد = متوسط التحميل + 3، عشان محدش ياخد نصيب أكبر من نصيبه بكتير.
             var cap = Math.Max(4, (int)Math.Ceiling(db.Sections.Items.Count / (double)Math.Max(1, allTas.Count)) + 3);
 
+            // تخصص المعيد من كود حسابه (TA-CS-01 ← CS)، وتخصص المقرر من بادئة كوده (CS211 ← CS).
+            // ده أنضف من الاعتماد على الكلية، لأن الدكتور بيدرّس بالتخصص مش بالكلية،
+            // والبيانات الحالية فيها إسناد قديم غلط فمينفعش نستخدمه كأساس.
+            var specByTa = new Dictionary<int, string>();
+            foreach (var ta in db.Users.Items.Where(u => u.Role == UserRole.Ta))
+            {
+                var code = (ta.Username ?? string.Empty).ToUpperInvariant();
+                var dash = code.IndexOf('-');
+                var lastDash = code.LastIndexOf('-');
+                var spec = dash >= 0 && lastDash > dash ? code.Substring(dash + 1, lastDash - dash - 1) : string.Empty;
+                specByTa[ta.Id] = spec;
+            }
+
+            string SpecOf(string? courseCode)
+            {
+                var code = (courseCode ?? string.Empty).ToUpperInvariant();
+                var i = 0;
+                while (i < code.Length && char.IsLetter(code[i])) i++;
+                return code.Substring(0, i);
+            }
+
             foreach (var section in db.Sections.Items.OrderBy(s => s.CourseId).ThenBy(s => s.Id))
             {
                 if (pinned.Contains(section.Id)) continue;
                 facultyByCourse.TryGetValue(section.CourseId, out var facultyId);
 
-                // الأقل تحميلًا من نفس كلية المقرر، وبعدين الأقل تحميلًا من الكل لو الكلية وصلت السقف.
-                var best = allTas
-                    .Where(id => taFaculty.TryGetValue(id, out var f) && f == facultyId
-                                 && taLoad.TryGetValue(id, out var lf) && lf < cap)
-                    .OrderBy(id => taLoad[id]).ThenBy(id => id)
-                    .FirstOrDefault();
+                // 1) الأقل تحميلًا من معيدين المقرر نفسه، 2) من نفس كلية المقرر، 3) من الكل.
+                var best = 0;
+                var courseSpec = SpecOf(courseCodeById.TryGetValue(section.CourseId, out var cc) ? cc : null);
+                if (courseSpec.Length > 0)
+                    best = allTas
+                        .Where(id => specByTa.TryGetValue(id, out var sp) && sp == courseSpec
+                                     && taLoad.TryGetValue(id, out var ls) && ls < cap)
+                        .OrderBy(id => taLoad[id]).ThenBy(id => id)
+                        .FirstOrDefault();
+                if (best == 0)
+                    best = allTas
+                        .Where(id => taFaculty.TryGetValue(id, out var f) && f == facultyId
+                                     && taLoad.TryGetValue(id, out var lf) && lf < cap)
+                        .OrderBy(id => taLoad[id]).ThenBy(id => id)
+                        .FirstOrDefault();
                 if (best == 0)
                     best = allTas
                         .Where(id => taLoad.TryGetValue(id, out var lg) && lg < cap)
