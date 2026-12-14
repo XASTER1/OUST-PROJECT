@@ -52,7 +52,7 @@
     ['دورة حياة المشروع','Project Lifecycle'],
     ['الحلقات التكرارية','Loops'],
     ['الدوال والمصفوفات','Functions and Arrays'],
-    ['تعقيد الخوارزميات','Algorithm Complexity'],
+    ['تعقيد الخوارزميات','Big-O'],
     ['الأصناف والكائنات','Classes and Objects'],
     ['التغليف والواجهات','Encapsulation and Interfaces'],
     ['الانحدار والتصنيف','Regression and Classification'],
@@ -118,7 +118,7 @@
     ['المنطق الرياضي','Mathematical Logic'],
     ['تمثيل البيانات','Data Representation'],
     ['نماذج البيانات','Data Models'],
-    ['التعقيد الزمني','Time Complexity'],
+    ['التعقيد الزمني','Big-O'],
     ['البحث والعوامل','Search and Heuristics'],
     ['التعلم المراقب','Supervised Learning'],
     ['أنواع المنظمات','Organization Types'],
@@ -405,12 +405,23 @@
     return (ar && text.indexOf(ar) >= 0) || (en && text.indexOf(en) >= 0);
   }
 
+  function conceptForTopic(topic) {
+    var name = normalize(englishTopic(topic || ''));
+    if (!name) return null;
+    for (var i = 0; i < GLOSSARY.length; i++) {
+      var title = normalize(GLOSSARY[i].title);
+      if (!title) continue;
+      if (name === title || name.indexOf(title) >= 0 || title.indexOf(name) >= 0) return GLOSSARY[i];
+    }
+    return null;
+  }
+
   function explain(ctx, course, topicHint) {
     var topics = (course && course.topics) || [];
     var askedTopic = null;
     for (var i = 0; i < topics.length; i++) if (matchesTopic(ctx.message, topics[i])) { askedTopic = topics[i]; break; }
-    var g = glossaryFor(topicHint || '') || glossaryFor(ctx.message || '') ||
-            (askedTopic ? null : glossaryFor(topics.join('|')));
+    var g = askedTopic ? conceptForTopic(askedTopic)
+          : (glossaryFor(topicHint || '') || glossaryFor(ctx.message || '') || glossaryFor(topics.join('|')));
     var lines = [], bullets = [];
 
     if (g) {
