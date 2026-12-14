@@ -198,3 +198,5 @@ app.MapGet("/metrics", (MetricsService metrics, SessionDirectory sessions, ChatH
 }));
 
 app.Run();
+
+// إعادة بناء الخدمة بعد تغيير كلمة مرور الإدارة (PR تحقق فقط).
