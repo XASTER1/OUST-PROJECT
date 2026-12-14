@@ -19,6 +19,8 @@ public static class TimetableApply
         public string EndTime { get; set; } = string.Empty;
         public string Room { get; set; } = string.Empty;
         public string Ta { get; set; } = string.Empty;
+        /// <summary>كود الكلية (ENG/CS/BUS/PHR): الخدمة تختار المعيد الأقل حملًا في الكلية دي.</summary>
+        public string TaFaculty { get; set; } = string.Empty;
         public List<int> Students { get; set; } = new();
     }
 
@@ -47,6 +49,7 @@ public static class TimetableApply
         var moved = 0;
         var missingStudents = 0;
         var unknownTas = new HashSet<string>();
+        var taLoad = new Dictionary<int, int>();
 
         foreach (var group in plan.Sections.GroupBy(s => s.CourseId))
         {
@@ -82,15 +85,22 @@ public static class TimetableApply
                     db.Sections.Add(section);
                     created++;
                 }
-                if (!string.IsNullOrWhiteSpace(planSection.Ta))
+                if (!string.IsNullOrWhiteSpace(planSection.Ta) && users.TryGetValue(planSection.Ta, out var named) && named.Role == UserRole.Ta)
                 {
-                    if (users.TryGetValue(planSection.Ta, out var ta) && ta.Role == UserRole.Ta) section.TaId = ta.Id;
-                    else
+                    section.TaId = named.Id;
+                }
+                else
+                {
+                    // اختيار الخدمة: المعيد الأقل حملًا في نفس الكلية (توزيع متساوي بدون أسماء وهمية)
+                    var facultyId = course.FacultyId;
+                    var taPool = users.Values.Where(u => u.Role == UserRole.Ta && u.FacultyId == facultyId).OrderBy(u => u.Id).ToList();
+                    if (taPool.Count > 0)
                     {
-                        unknownTas.Add(planSection.Ta);
-                        var facultyTas = users.Values.Where(u => u.Role == UserRole.Ta && u.FacultyId == course.FacultyId).OrderBy(u => u.Id).ToList();
-                        if (facultyTas.Count > 0) section.TaId = facultyTas[section.Id % facultyTas.Count].Id;
+                        var chosen = taPool.OrderBy(u => taLoad.GetValueOrDefault(u.Id)).ThenBy(u => u.Id).First();
+                        section.TaId = chosen.Id;
+                        taLoad[chosen.Id] = taLoad.GetValueOrDefault(chosen.Id) + 1;
                     }
+                    if (!string.IsNullOrWhiteSpace(planSection.Ta)) unknownTas.Add(planSection.Ta);
                 }
                 used.Add(section);
                 index++;
