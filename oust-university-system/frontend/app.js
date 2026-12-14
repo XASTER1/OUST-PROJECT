@@ -1028,6 +1028,15 @@
   };
 
 
+
+  /* حالة الحضور من النسبة: 85+ منتظم، 75+ مقبول، 60+ تحت الحد، أقل من 60 معرض للحرمان. */
+  function attStatus(percent) {
+    var p = Number(percent) || 0;
+    if (p >= 85) return { label: 'منتظم', cls: 'badge-green' };
+    if (p >= 75) return { label: 'مقبول', cls: 'badge-muted' };
+    if (p >= 60) return { label: 'تحت الحد', cls: 'badge-gold' };
+    return { label: 'معرض للحرمان', cls: 'badge-red' };
+  }
   /* -------------------------- الحضور والغياب -------------------------- */
   VIEWS.attendance = async function (root) {
     var u = state.user;
@@ -1043,7 +1052,8 @@
           '<td class="num"><span dir="ltr">' + nf(c.sectionAbsences) + ' / ' + nf(c.sectionSessions) + '</span></td>' +
           '<td class="num">' + c.sectionPercent + '%</td>' +
           '<td class="num"><strong>' + c.percent + '%</strong></td>' +
-          '<td>' + (c.belowMinimum ? '<span class="badge badge-danger">تحت الحد</span>' : '<span class="badge badge-gold">تمام</span>') + '</td></tr>';
+          '<td class="num">' + (100 - Number(c.percent)).toFixed(1) + '%</td>' +
+          '<td><span class="badge ' + attStatus(c.percent).cls + '">' + attStatus(c.percent).label + '</span></td></tr>';
       }).join('');
 
       root.innerHTML =
@@ -1051,8 +1061,8 @@
           '<span class="pill">الحد الأدنى ' + nf(data.minimum) + '%</span></div>' +
           (data.belowMinimumCount ? '<div class="notice notice-danger">عندك ' + nf(data.belowMinimumCount) + ' مقرر تحت الحد الأدنى. راجع شؤون الطلاب.</div>' : '') +
           '<div class="table-wrap"><table class="table"><thead><tr>' +
-            '<th>المقرر</th><th>غياب المحاضرة</th><th>النسبة</th><th>غياب Section</th><th>النسبة</th><th>الإجمالي</th><th>الحالة</th>' +
-          '</tr></thead><tbody>' + (rows || '<tr><td colspan="7">مفيش بيانات.</td></tr>') + '</tbody></table></div>' +
+            '<th>المقرر</th><th>غياب المحاضرة</th><th>النسبة</th><th>غياب Section</th><th>النسبة</th><th>نسبة الحضور</th><th>نسبة الغياب</th><th>الحالة</th>' +
+          '</tr></thead><tbody>' + (rows || '<tr><td colspan="8">مفيش بيانات.</td></tr>') + '</tbody></table></div>' +
           '<p class="small muted">الحضور بيتسجل من الدكتور (محاضرة) والمعيد (Section). الطالب بيشوف النسبة بس.</p>' +
         '</div>';
       return;
@@ -1101,14 +1111,16 @@
     function render(data) {
       var rows = (data.rows || []).map(function (r) {
         var st = staged[r.enrollmentId] !== undefined ? staged[r.enrollmentId] : r.sessionStatus;
-        var stateBadge = st === 'Absent' ? '<span class="badge badge-danger">غائب</span>'
+        var stateBadge = st === 'Absent' ? '<span class="badge badge-red">غائب</span>'
           : st === 'Present' ? '<span class="badge badge-gold">حاضر</span>'
           : st === 'Excused' ? '<span class="badge">غياب بعذر</span>'
           : '<span class="muted">—</span>';
         return '<tr><td class="att-code">' + esc(r.code) + '</td><td>' + esc(label(r.fullName)) + '</td>' +
           '<td class="num att-count">' + nf(r.lectureAbsences) + '</td><td class="num att-count">' + nf(r.sectionAbsences) + '</td>' +
           '<td class="num"><strong>' + r.percent + '%</strong></td>' +
-          '<td>' + stateBadge + (r.belowMinimum ? ' <span class="badge badge-danger">تحت الحد</span>' : '') + '</td>' +
+          '<td class="num">' + (100 - Number(r.percent)).toFixed(1) + '%</td>' +
+          '<td>' + stateBadge + '</td>' +
+          '<td><span class="badge ' + attStatus(r.percent).cls + '">' + attStatus(r.percent).label + '</span></td>' +
           '<td class="nowrap">' +
             '<button class="btn btn-ghost' + (st === 'Absent' ? ' is-active' : '') + '" data-mark="Absent" data-enrollment="' + r.enrollmentId + '">غياب</button> ' +
             '<button class="btn btn-ghost' + (st === 'Present' ? ' is-active' : '') + '" data-mark="Present" data-enrollment="' + r.enrollmentId + '">حضور</button>' +
@@ -1127,7 +1139,7 @@
         '</div>';
 
       body.innerHTML = toolbar + '<div class="table-wrap"><table class="table"><thead><tr>' +
-        '<th class="att-code">الكود</th><th>الاسم</th><th class="att-count">غياب محاضرة</th><th class="att-count">غياب Section</th><th>النسبة</th><th>الحالة</th><th>غياب / حضور</th>' +
+        '<th class="att-code">الكود</th><th>الاسم</th><th class="att-count">غياب محاضرة</th><th class="att-count">غياب Section</th><th>نسبة الحضور</th><th>نسبة الغياب</th><th>حالة اليوم</th><th>حالة الحضور</th><th>غياب / حضور</th>' +
         '</tr></thead><tbody>' + rows + '</tbody></table></div>';
 
       body.querySelectorAll('[data-mark]').forEach(function (btn) {
