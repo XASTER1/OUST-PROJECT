@@ -425,3 +425,24 @@ table.table td.num, table.table th.num { text-align: center; font-variant-numeri
   #att-body .table .btn { padding: 6px 9px; font-size: 12.5px; }
   #att-body .table td.nowrap { white-space: nowrap; }
 }
+
+/* اختيار قاعات الامتحان: صف لكل قاعة بتشيك بوكس */
+.room-picker {
+  max-height: 15rem;
+  overflow-y: auto;
+  border: 1px solid var(--line, #d8dee6);
+  border-radius: .6rem;
+  padding: .35rem .55rem;
+  background: #fff;
+  min-width: 15rem;
+}
+.room-picker .room-row {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  padding: .22rem 0;
+  cursor: pointer;
+  font-size: .92rem;
+}
+.room-picker .room-row input { accent-color: #b8912f; }
+.room-picker .room-name { font-weight: 600; min-width: 5.5rem; }
