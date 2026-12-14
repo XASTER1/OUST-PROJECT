@@ -267,6 +267,70 @@ public class AttendanceController : ControllerBase
         });
     }
 
+    /// <summary>
+    /// تسجيل حضور/غياب لمجموعة طلبة مرة واحدة (زر «الكل حاضر» / «الكل غائب»).
+    /// بيمر على نفس منطق التسجيل الفردي بالحرف، والفرق الوحيد إن الحفظ بيحصل مرة واحدة.
+    /// </summary>
+    [HttpPost("bulk")]
+    [Authorize(Roles = "Doctor,Ta")]
+    public async Task<IActionResult> RecordBulk([FromBody] BulkAttendanceRequest request)
+    {
+        if (request?.Items == null || request.Items.Count == 0)
+            return BadRequest(new { message = "مفيش طلبة في الطلب." });
+
+        var userId = User.GetUserId();
+        var role = User.GetRole();
+        var kind = string.Equals(request.Kind, "Lecture", StringComparison.OrdinalIgnoreCase) ? "Lecture" : "Section";
+        var saved = 0;
+        var skipped = 0;
+
+        foreach (var item in request.Items)
+        {
+            var enrollment = _db.Enrollments.FirstOrDefault(e => e.Id == item.EnrollmentId);
+            if (enrollment == null) { skipped++; continue; }
+            var section = _db.Sections.FirstOrDefault(s => s.Id == enrollment.SectionId);
+            if (section == null) { skipped++; continue; }
+
+            var allowed = role == UserRole.Doctor
+                ? kind == "Lecture" && section.Lecture?.DoctorId == userId
+                : kind == "Section" && section.TaId == userId;
+            if (!allowed) { skipped++; continue; }
+
+            var status = Enum.TryParse<AttendanceStatus>(item.Status ?? "Absent", true, out var parsed)
+                ? parsed
+                : AttendanceStatus.Absent;
+            var refId = kind == "Lecture" ? section.LectureId : section.Id;
+            var date = item.SessionDate.Date;
+
+            var existing = _db.Attendance.FirstOrDefault(a =>
+                a.StudentId == enrollment.StudentId && a.SectionId == section.Id && a.Kind == kind &&
+                a.RefId == refId && a.SessionDate.Date == date);
+
+            if (existing == null)
+            {
+                existing = new Attendance
+                {
+                    StudentId = enrollment.StudentId,
+                    SectionId = section.Id,
+                    Kind = kind,
+                    RefId = refId,
+                    SessionDate = date
+                };
+                _db.Attendance.Add(existing);
+            }
+
+            existing.Status = status;
+            existing.RecordedById = userId;
+            existing.RecordedByRole = role.ToString();
+            existing.RecordedAt = DateTime.UtcNow;
+            _db.Attendance.Update(existing);
+            saved++;
+        }
+
+        await _db.SaveChangesAsync();
+        return Ok(new { ok = true, saved, skipped, kind });
+    }
+
     private static double Percent(int absences, int sessions)
     {
         if (sessions <= 0) return 100d;
@@ -281,4 +345,17 @@ public class RecordAttendanceRequest
     public string Kind { get; set; } = "Section";
     public DateTime SessionDate { get; set; } = DateTime.UtcNow;
     public string Status { get; set; } = "Absent";
+}
+
+public class BulkAttendanceRequest
+{
+    public string Kind { get; set; } = "Lecture";
+    public List<BulkAttendanceItem> Items { get; set; } = new();
+}
+
+public class BulkAttendanceItem
+{
+    public int EnrollmentId { get; set; }
+    public string Status { get; set; } = "Present";
+    public DateTime SessionDate { get; set; } = DateTime.UtcNow;
 }

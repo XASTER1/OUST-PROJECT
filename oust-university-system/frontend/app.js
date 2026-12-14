@@ -1021,12 +1021,12 @@
     var select = root.querySelector('#att-section');
     var body = root.querySelector('#att-body');
 
-    async function loadSection() {
-      body.innerHTML = '<div class="muted">جارٍ التحميل…</div>';
-      var data = isDoctor ? await Api.attendanceLecture(select.value) : await Api.attendanceSection(select.value);
+    // staged: الحالات اللي اتظبطت بالزر الجماعي ولسه ما اتحفظتش (بتتراجع بزرار واحد)
+    var staged = {};
+
+    function render(data) {
       var rows = (data.rows || []).map(function (r) {
-        // الحالة من الـAPI: جلسة النهاردة بس (Present / Absent / Excused) أو null لو مفيش تسجيل
-        var st = r.sessionStatus;
+        var st = staged[r.enrollmentId] !== undefined ? staged[r.enrollmentId] : r.sessionStatus;
         var stateBadge = st === 'Absent' ? '<span class="badge badge-danger">غائب</span>'
           : st === 'Present' ? '<span class="badge badge-gold">حاضر</span>'
           : st === 'Excused' ? '<span class="badge">غياب بعذر</span>'
@@ -1041,20 +1041,33 @@
           '</td></tr>';
       }).join('');
 
-      body.innerHTML = '<div class="table-wrap"><table class="table"><thead><tr>' +
+      var pending = Object.keys(staged).length;
+      var toolbar = '<div class="row" style="gap:.5rem;align-items:center;margin-bottom:.7rem">' +
+        '<button class="btn btn-ghost btn-sm" type="button" data-bulk="Present">الكل حاضر</button>' +
+        '<button class="btn btn-ghost btn-sm" type="button" data-bulk="Absent">الكل غائب</button>' +
+        (pending
+          ? '<span class="badge badge-gold">' + nf(pending) + ' تغيير لسه ما اتحفظش</span>' +
+            '<button class="btn btn-primary btn-sm" type="button" id="bulk-save">حفظ التغييرات</button>' +
+            '<button class="btn btn-ghost btn-sm" type="button" id="bulk-undo">تراجع</button>'
+          : '<span class="small muted">الزر الجماعي بيعلّم الكل، ولسه بيتحفظ لحد ما تدوس حفظ.</span>') +
+        '</div>';
+
+      body.innerHTML = toolbar + '<div class="table-wrap"><table class="table"><thead><tr>' +
         '<th class="att-code">الكود</th><th>الاسم</th><th class="att-count">غياب محاضرة</th><th class="att-count">غياب سكشن</th><th>النسبة</th><th>الحالة</th><th>غياب / حضور</th>' +
         '</tr></thead><tbody>' + rows + '</tbody></table></div>';
 
       body.querySelectorAll('[data-mark]').forEach(function (btn) {
         btn.addEventListener('click', async function () {
           var status = btn.getAttribute('data-mark');
+          var enrollId = Number(btn.getAttribute('data-enrollment'));
           body.querySelectorAll('[data-mark]').forEach(function (b) { b.disabled = true; });
           try {
             await Api.recordAttendance({
-              enrollmentId: Number(btn.getAttribute('data-enrollment')),
+              enrollmentId: enrollId,
               kind: state.user.role === 'Doctor' ? 'Lecture' : 'Section',
               status: status
             });
+            delete staged[enrollId];
             toast(status === 'Absent' ? 'تم تسجيل الغياب' : 'تم تسجيل الحضور');
             await loadSection();
           } catch (e) {
@@ -1064,6 +1077,47 @@
           }
         });
       });
+
+      body.querySelectorAll('[data-bulk]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var status = btn.getAttribute('data-bulk');
+          (data.rows || []).forEach(function (r) { staged[r.enrollmentId] = status; });
+          render(data);
+        });
+      });
+
+      var saveBtn = body.querySelector('#bulk-save');
+      if (saveBtn) saveBtn.addEventListener('click', async function () {
+        var items = Object.keys(staged).map(function (id) {
+          return { enrollmentId: Number(id), status: staged[id] };
+        });
+        saveBtn.disabled = true;
+        try {
+          var res = await Api.recordAttendanceBulk({
+            kind: state.user.role === 'Doctor' ? 'Lecture' : 'Section',
+            items: items
+          });
+          staged = {};
+          toast('تم حفظ ' + nf(res.saved || items.length) + ' طالب');
+          await loadSection();
+        } catch (e) {
+          toast(e.message || 'تعذّر حفظ الحضور', 'danger');
+          saveBtn.disabled = false;
+        }
+      });
+
+      var undoBtn = body.querySelector('#bulk-undo');
+      if (undoBtn) undoBtn.addEventListener('click', function () {
+        staged = {};
+        render(data);
+      });
+    }
+
+    async function loadSection() {
+      body.innerHTML = '<div class="muted">جارٍ التحميل…</div>';
+      var data = isDoctor ? await Api.attendanceLecture(select.value) : await Api.attendanceSection(select.value);
+      staged = {};
+      render(data);
     }
 
     select.addEventListener('change', loadSection);
