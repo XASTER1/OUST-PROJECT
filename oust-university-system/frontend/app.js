@@ -109,6 +109,7 @@
       { id: 'dashboard', label: 'لوحة التحكم', icon: 'home' },
       { id: 'courses', label: 'موادي', icon: 'book' },
       { id: 'schedule', label: 'الجدول الدراسي', icon: 'calendar' },
+      { id: 'exams', label: 'جدول الامتحانات', icon: 'calendar' },
       { id: 'grades', label: 'درجاتي', icon: 'chart' },
       { id: 'advisor', label: 'المستشار الذكي', icon: 'bot' },
       { id: 'attendance', label: 'الحضور والغياب', icon: 'calendar' },
@@ -138,6 +139,7 @@
       { id: 'faculties', label: 'الكليات والفرق', icon: 'building' },
       { id: 'users', label: 'إدارة الحسابات', icon: 'users' },
       { id: 'courses', label: 'المقررات', icon: 'book' },
+      { id: 'exams', label: 'الامتحانات', icon: 'calendar' },
       { id: 'chat', label: 'الرومات', icon: 'chat' },
       { id: 'profile', label: 'حسابي', icon: 'user' }
     ]
@@ -147,6 +149,7 @@
     dashboard: ['لوحة التحكم', 'نظرة سريعة على حالتك في النظام'],
     courses: ['المقررات', 'المقررات الدراسية ومكوّنات الدرجات'],
     schedule: ['الجدول الدراسي', 'مواعيد المحاضرات و Sections'],
+    exams: ['جدول الامتحانات', 'مواعيد الامتحانات الرسمية'],
     grades: ['الدرجات', 'تفصيل الدرجات ومكوّنات كل مقرر'],
     advisor: ['المستشار الذكي', 'شرح المواضيع واختيار المواد ومراجعة الجدول'],
     chat: ['الشات', 'رومات الكلية والفرقة'],
@@ -867,6 +870,190 @@
       });
     });
   };
+
+
+  /* ----------------------------- الامتحانات ----------------------------- */
+  var EXAM_TYPES = [
+    { code: 'Final', label: 'فاينل' },
+    { code: 'Midterm', label: 'ميدتيرم' },
+    { code: 'Practical', label: 'عملي' },
+    { code: 'Oral', label: 'شفوي' },
+    { code: 'ProjectDelivery', label: 'تسليم مشروع' }
+  ];
+
+  VIEWS.exams = async function (root) {
+    if (state.user.role === 'Admin') return examsAdmin(root);
+    return examsStudent(root);
+  };
+
+  async function examsStudent(root) {
+    var data = await Api.examsMine();
+    var exams = data.exams || [];
+    var pending = data.notAnnounced || [];
+
+    var html = '<div class="card"><div class="card-head"><h3>امتحاناتي</h3>' +
+      '<span class="badge badge-muted">' + nf(exams.length) + ' امتحان</span></div>';
+
+    if (!exams.length) {
+      html += '<div class="empty">لم يُعلن جدول الامتحانات لمقرراتك بعد. هيظهر هنا أول ما الإدارة تنشره.</div>';
+    } else {
+      html += '<div class="table-wrap"><table class="table"><thead><tr>' +
+        '<th>المقرر</th><th>النوع</th><th>التاريخ</th><th>من - إلى</th><th>القاعة</th>' +
+        '<th class="num">باقي أيام</th><th>تنبيه</th></tr></thead><tbody>' +
+        exams.map(function (e) {
+          var soon = e.daysRemaining >= 0 && e.daysRemaining <= 3;
+          var days = e.daysRemaining < 0 ? 'انتهى' : (e.daysRemaining === 0 ? 'النهاردة' : nf(e.daysRemaining));
+          return '<tr><td><span class="code-chip">' + esc(e.courseCode) + '</span> ' + esc(e.courseName) + '</td>' +
+            '<td>' + esc(e.type) + '</td>' +
+            '<td class="nowrap">' + esc(e.date) + '</td>' +
+            '<td class="nowrap">' + esc(e.startTime) + ' - ' + esc(e.endTime) + '</td>' +
+            '<td>' + esc(e.room || '—') + '</td>' +
+            '<td class="num">' + (soon ? '<strong>' + days + '</strong>' : days) + '</td>' +
+            '<td>' + (e.clashWith ? '<span class="badge badge-red">تعارض مع ' + esc(e.clashWith) + '</span>' : '') + '</td></tr>';
+        }).join('') + '</tbody></table></div>';
+    }
+
+    if (pending.length) {
+      html += '<div class="card-head" style="margin-top:1rem"><h3>لم يُعلن بعد</h3></div>' +
+        '<ul class="list">' + pending.map(function (c) {
+          return '<li><div><strong>' + esc(c.courseCode) + '</strong> ' + esc(c.courseName) +
+            '<div class="small muted">لم يُعلن بعد</div></div></li>';
+        }).join('') + '</ul>';
+    }
+    html += '</div>';
+    root.innerHTML = html;
+  }
+
+  async function examsAdmin(root) {
+    var facs = await Api.faculties();
+    var courses = await Api.courses();
+
+    root.innerHTML =
+      '<div class="card"><div class="card-head"><h3>الامتحانات</h3>' +
+      '<span class="small muted">الكلية ثم الفرقة ثم الترم — والتحقق بيحصل وقت الإدخال</span></div>' +
+      '<div class="row" style="gap:.6rem;flex-wrap:wrap">' +
+      '<select id="ex-fac" class="input">' + facs.map(function (f) { return '<option value="' + f.id + '">' + esc(f.nameAr) + '</option>'; }).join('') + '</select>' +
+      '<select id="ex-level" class="input"></select>' +
+      '<select id="ex-sem" class="input"><option value="1">الترم الأول</option><option value="2">الترم الثاني</option></select>' +
+      '</div></div>' +
+      '<div class="card"><div class="card-head"><h3>إضافة امتحان</h3></div>' +
+      '<div class="row" style="gap:.6rem;flex-wrap:wrap;align-items:flex-end">' +
+      '<div class="field"><label for="ex-course">المقرر</label><select id="ex-course" class="input"></select></div>' +
+      '<div class="field"><label for="ex-type">النوع</label><select id="ex-type" class="input">' +
+      EXAM_TYPES.map(function (t) { return '<option value="' + t.code + '">' + t.label + '</option>'; }).join('') + '</select></div>' +
+      '<div class="field"><label for="ex-date">التاريخ</label><input id="ex-date" class="input" type="date"></div>' +
+      '<div class="field"><label for="ex-start">من</label><input id="ex-start" class="input" type="time" value="09:00"></div>' +
+      '<div class="field"><label for="ex-end">إلى</label><input id="ex-end" class="input" type="time" value="11:00"></div>' +
+      '<div class="field"><label for="ex-room">القاعة</label><input id="ex-room" class="input" type="text" placeholder="C1-101"></div>' +
+      '<button class="btn btn-primary" type="button" id="ex-add">إضافة</button></div>' +
+      '<p id="ex-msg" class="form-error" hidden></p></div>' +
+      '<div class="card"><div class="card-head"><h3>إدخال جماعي</h3>' +
+      '<span class="small muted">سطر لكل امتحان: كود المقرر، النوع، التاريخ (YYYY-MM-DD)، من، إلى، القاعة — بتاب أو فاصلة</span></div>' +
+      '<textarea id="ex-bulk" class="input" rows="6" style="width:100%;font-family:monospace" placeholder="CS111&#9;Final&#9;2027-01-10&#9;09:00&#9;11:00&#9;C1-101"></textarea>' +
+      '<div class="row" style="margin-top:.6rem"><button class="btn btn-primary" type="button" id="ex-bulk-go">تحليل وإضافة</button></div>' +
+      '<p id="ex-bulk-msg" class="form-error" hidden></p></div>' +
+      '<div class="card"><div class="card-head"><h3>الجدول المسجّل</h3><span id="ex-count" class="badge badge-muted"></span></div>' +
+      '<div id="ex-list" class="muted">جارٍ التحميل…</div></div>';
+
+    var facSel = root.querySelector('#ex-fac');
+    var levelSel = root.querySelector('#ex-level');
+    var semSel = root.querySelector('#ex-sem');
+    var courseSel = root.querySelector('#ex-course');
+    var listBox = root.querySelector('#ex-list');
+
+    function currentFaculty() { return facs.filter(function (f) { return String(f.id) === facSel.value; })[0]; }
+    function currentLevel() { var f = currentFaculty(); var l = f ? (f.levels || []).filter(function (x) { return String(x.id) === levelSel.value; })[0] : null; return l; }
+
+    function fillLevels() {
+      var f = currentFaculty();
+      levelSel.innerHTML = (f ? f.levels : []).map(function (l) {
+        return '<option value="' + l.id + '" data-number="' + l.number + '">' + esc(l.nameAr) + '</option>';
+      }).join('');
+    }
+
+    function fillCourses() {
+      var f = currentFaculty(); var l = currentLevel();
+      var number = l ? l.number : 0;
+      var mine = (courses || []).filter(function (c) {
+        return String(c.facultyId) === String(f ? f.id : -1) && Number(c.levelNumber) === Number(number);
+      });
+      courseSel.innerHTML = mine.map(function (c) {
+        return '<option value="' + c.id + '">' + esc(c.code) + ' — ' + esc(c.nameAr) + '</option>';
+      }).join('') || '<option value="">لا توجد مقررات لهذه الفرقة</option>';
+    }
+
+    async function loadList() {
+      var f = currentFaculty(); var l = currentLevel();
+      if (!f || !l) { listBox.textContent = 'اختر الكلية والفرقة.'; return; }
+      var res = await Api.exams(f.id, l.number, semSel.value);
+      var rows = res.exams || [];
+      root.querySelector('#ex-count').textContent = nf(rows.length) + ' امتحان';
+      if (!rows.length) { listBox.innerHTML = '<div class="empty">مفيش امتحانات مسجّلة للفرقة دي في الترم ده.</div>'; return; }
+      listBox.innerHTML = '<div class="table-wrap"><table class="table"><thead><tr>' +
+        '<th>المقرر</th><th>النوع</th><th>التاريخ</th><th>من - إلى</th><th>القاعة</th><th></th></tr></thead><tbody>' +
+        rows.map(function (e) {
+          return '<tr><td><span class="code-chip">' + esc(e.courseCode) + '</span> ' + esc(e.courseName) + '</td>' +
+            '<td>' + esc(e.type) + '</td><td class="nowrap">' + esc(e.date) + '</td>' +
+            '<td class="nowrap">' + esc(e.startTime) + ' - ' + esc(e.endTime) + '</td><td>' + esc(e.room || '—') + '</td>' +
+            '<td><button class="btn btn-danger btn-sm" type="button" data-del="' + e.id + '">حذف</button></td></tr>';
+        }).join('') + '</tbody></table></div>';
+
+      listBox.querySelectorAll('[data-del]').forEach(function (b) {
+        b.addEventListener('click', async function () {
+          if (!window.confirm('حذف الامتحان ده؟')) return;
+          try { await Api.deleteExam(b.getAttribute('data-del')); toast('تم حذف الامتحان'); await loadList(); }
+          catch (e) { toast(e.message || 'تعذّر الحذف', 'danger'); }
+        });
+      });
+    }
+
+    facSel.addEventListener('change', function () { fillLevels(); fillCourses(); loadList(); });
+    levelSel.addEventListener('change', function () { fillCourses(); loadList(); });
+    semSel.addEventListener('change', loadList);
+
+    root.querySelector('#ex-add').addEventListener('click', async function () {
+      var f = currentFaculty(); var l = currentLevel();
+      var msg = root.querySelector('#ex-msg');
+      msg.hidden = true;
+      try {
+        await Api.createExam({
+          facultyId: f.id,
+          level: l.number,
+          semester: semSel.value,
+          courseId: Number(courseSel.value),
+          type: root.querySelector('#ex-type').value,
+          date: root.querySelector('#ex-date').value,
+          startTime: root.querySelector('#ex-start').value,
+          endTime: root.querySelector('#ex-end').value,
+          room: root.querySelector('#ex-room').value
+        });
+        toast('تمت إضافة الامتحان');
+        await loadList();
+      } catch (e) { msg.textContent = e.message || 'تعذّرت الإضافة.'; msg.hidden = false; }
+    });
+
+    root.querySelector('#ex-bulk-go').addEventListener('click', async function () {
+      var f = currentFaculty(); var l = currentLevel();
+      var msg = root.querySelector('#ex-bulk-msg');
+      msg.hidden = true;
+      try {
+        var res = await Api.bulkExams({
+          facultyId: f.id, level: l.number, semester: semSel.value,
+          text: root.querySelector('#ex-bulk').value
+        });
+        if (res.skipped) {
+          msg.textContent = 'أُضيف ' + nf(res.added) + ' واترفض ' + nf(res.skipped) + ': ' +
+            (res.errors || []).map(function (x) { return x.message; }).join(' | ');
+          msg.hidden = false;
+        } else {
+          toast('تمت إضافة ' + nf(res.added) + ' امتحان');
+        }
+        await loadList();
+      } catch (e) { msg.textContent = e.message || 'تعذّر التحليل.'; msg.hidden = false; }
+    });
+
+    fillLevels(); fillCourses(); await loadList();
+  }
 
   VIEWS.chat = async function (root) {
     var rooms = await Api.chatRooms();

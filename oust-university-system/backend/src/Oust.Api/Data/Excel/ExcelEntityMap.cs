@@ -123,6 +123,19 @@ public static class ExcelEntityMap
         .Col("Body", e => e.Body, (e, v) => e.Body = v ?? "")
         .Col("SentAt", e => CellValues.Text(e.SentAt), (e, v) => e.SentAt = CellValues.Date(v, DateTime.UtcNow));
 
+    public static SheetSpec<Exam> Exams() => new SheetSpec<Exam>("Exams", "tblExams", "Id", e => e.Id, (e, v) => e.Id = v)
+        .Col("Id", e => CellValues.Text(e.Id), (e, v) => e.Id = CellValues.Int(v))
+        .Col("FacultyId", e => CellValues.Text(e.FacultyId), (e, v) => e.FacultyId = CellValues.Int(v))
+        .Col("LevelNumber", e => CellValues.Text(e.LevelNumber), (e, v) => e.LevelNumber = CellValues.Int(v))
+        .Col("Semester", e => e.Semester, (e, v) => e.Semester = string.IsNullOrWhiteSpace(v) ? "1" : v)
+        .Col("CourseId", e => CellValues.Text(e.CourseId), (e, v) => e.CourseId = CellValues.Int(v))
+        .Col("Type", e => e.Type.ToString(), (e, v) => e.Type = CellValues.Enum(v, ExamType.Final))
+        .Col("ExamDate", e => CellValues.Text(e.ExamDate), (e, v) => e.ExamDate = CellValues.Date(v, DateTime.UtcNow))
+        .Col("StartTime", e => e.StartTime, (e, v) => e.StartTime = string.IsNullOrWhiteSpace(v) ? "09:00" : v)
+        .Col("EndTime", e => e.EndTime, (e, v) => e.EndTime = string.IsNullOrWhiteSpace(v) ? "11:00" : v)
+        .Col("Room", e => e.Room, (e, v) => e.Room = v ?? "")
+        .Col("CreatedAt", e => CellValues.Text(e.CreatedAt), (e, v) => e.CreatedAt = CellValues.Date(v, DateTime.UtcNow));
+
     public static SheetSpec<DataLogEntry> Data() => new SheetSpec<DataLogEntry>("Data", "tblData", "LogId", e => e.Id, (e, v) => e.Id = v)
         .Col("LogId", e => CellValues.Text(e.Id), (e, v) => e.Id = CellValues.Int(v))
         .Col("EventAt", e => CellValues.Text(e.EventAt), (e, v) => e.EventAt = CellValues.Date(v, DateTime.UtcNow))

@@ -889,6 +889,26 @@
     lecturesMine: function () {
       return this.mode === 'api' ? request('/api/lectures/mine') : Promise.resolve([]);
     },
+    examsMine: function () {
+      return this.mode === 'api' ? request('/api/exams/mine')
+        : Promise.resolve({ exams: [], notAnnounced: [], clashes: 0 });
+    },
+    exams: function (facultyId, level, semester) {
+      var q = '?facultyId=' + encodeURIComponent(facultyId) + '&level=' + encodeURIComponent(level) +
+        (semester ? '&semester=' + encodeURIComponent(semester) : '');
+      return this.mode === 'api' ? request('/api/exams' + q) : Promise.resolve({ exams: [], count: 0 });
+    },
+    createExam: function (payload) {
+      return this.mode === 'api' ? request('/api/exams', { method: 'POST', body: payload })
+        : Promise.reject(fail('إضافة الامتحانات متاحة على الخادم فقط.', 400));
+    },
+    bulkExams: function (payload) {
+      return this.mode === 'api' ? request('/api/exams/bulk', { method: 'POST', body: payload })
+        : Promise.reject(fail('الإدخال الجماعي متاح على الخادم فقط.', 400));
+    },
+    deleteExam: function (id) {
+      return this.mode === 'api' ? request('/api/exams/' + id, { method: 'DELETE' }) : Promise.resolve({ ok: true });
+    },
     overview: function () { return this.mode === 'api' ? request('/api/admin/overview') : Demo.overview(); },
 
     /* أدوات مشتركة للواجهة */
