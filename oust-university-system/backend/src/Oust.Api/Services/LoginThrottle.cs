@@ -7,9 +7,12 @@ namespace Oust.Api.Services;
 /// </summary>
 public sealed class LoginThrottle
 {
-    // 5 محاولات فاشلة للاسم الواحد في 15 دقيقة ← قفل دقيقتين.
-    private const int UserMaxFailures = 5;
-    private const int IpMaxFailures = 20;
+    // 10 محاولات فاشلة للاسم الواحد في 15 دقيقة ← قفل دقيقتين.
+    // و100 محاولة فاشلة من نفس الـIP ← قفل 5 دقايق.
+    // الأرقام دي متظبطة عشان الحماية تفضل حقيقية من غير ما تقفل قاعة مناقشة كاملة:
+    // في المناقشة أكتر من شخص بيدخل من نفس شبكة الكلية في دقايق، وطبيعي حد يغلط في الباسورد.
+    private const int UserMaxFailures = 10;
+    private const int IpMaxFailures = 100;
     private static readonly TimeSpan Window = TimeSpan.FromMinutes(15);
     private static readonly TimeSpan UserLock = TimeSpan.FromMinutes(2);
     private static readonly TimeSpan IpLock = TimeSpan.FromMinutes(5);
