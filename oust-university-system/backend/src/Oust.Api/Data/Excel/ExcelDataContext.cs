@@ -521,7 +521,10 @@ public sealed class ExcelDataContext
                     AddPayload(payloads, Rooms);
                     AddPayload(payloads, Data);
                     AddPayload(payloads, LoginSessions);
-                    payloads.AddRange(_extraSheets);
+                    // أي شيت اتكتب من الجداول المربوطة مش بيتكتب تاني من الشيتات الزيادة،
+                    // وإلا الملف بيطلع فيه شيتين بنفس الاسم وده ملف غير صالح.
+                    var writtenSheets = new HashSet<string>(payloads.Select(p => p.Name), StringComparer.OrdinalIgnoreCase);
+                    payloads.AddRange(_extraSheets.Where(e => !writtenSheets.Contains(e.Name)));
                     StreamingWorkbookWriter.Write(temp, payloads);
                     File.Move(temp, _path, overwrite: true);
                     LastSavedAt = DateTime.UtcNow;
@@ -668,7 +671,8 @@ public sealed class ExcelDataContext
             Faculties.Spec.Sheet, Levels.Spec.Sheet, Users.Spec.Sheet, Courses.Spec.Sheet,
             GradeComponents.Spec.Sheet, Lectures.Spec.Sheet, Sections.Spec.Sheet,
             Enrollments.Spec.Sheet, GradeEntries.Spec.Sheet, ChatRooms.Spec.Sheet,
-            ChatMessages.Spec.Sheet, Attendance.Spec.Sheet, Data.Spec.Sheet, LoginSessions.Spec.Sheet
+            ChatMessages.Spec.Sheet, Attendance.Spec.Sheet, Exams.Spec.Sheet, Rooms.Spec.Sheet,
+            Data.Spec.Sheet, LoginSessions.Spec.Sheet
         };
 
         foreach (var sheet in _workbook.Worksheets)
