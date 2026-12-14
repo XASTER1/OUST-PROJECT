@@ -882,6 +882,9 @@
   ];
 
   VIEWS.exams = async function (root) {
+    // عنوان الصفحة حسب الدور: الإدارة بتدير المواعيد، والطالب بيقرا جدوله.
+    var titleEl = document.getElementById('page-title');
+    if (titleEl) titleEl.textContent = state.user.role === 'Admin' ? 'إدارة الامتحانات' : 'جدول الامتحانات';
     if (state.user.role === 'Admin') return examsAdmin(root);
     return examsStudent(root);
   };
@@ -927,6 +930,8 @@
   async function examsAdmin(root) {
     var facs = await Api.faculties();
     var courses = await Api.courses();
+    var roomRes = await Api.examRooms();
+    var roomList = roomRes.rooms || [];
 
     root.innerHTML =
       '<div class="card"><div class="card-head"><h3>الامتحانات</h3>' +
@@ -941,19 +946,23 @@
       '<div class="field"><label for="ex-course">المقرر</label><select id="ex-course" class="input"></select></div>' +
       '<div class="field"><label for="ex-type">النوع</label><select id="ex-type" class="input">' +
       EXAM_TYPES.map(function (t) { return '<option value="' + t.code + '">' + t.label + '</option>'; }).join('') + '</select></div>' +
-      '<div class="field"><label for="ex-date">التاريخ</label><input id="ex-date" class="input" type="date"></div>' +
-      '<div class="field"><label for="ex-start">من</label><input id="ex-start" class="input" type="time" value="09:00"></div>' +
-      '<div class="field"><label for="ex-end">إلى</label><input id="ex-end" class="input" type="time" value="11:00"></div>' +
-      '<div class="field"><label for="ex-room">القاعة</label><input id="ex-room" class="input" type="text" placeholder="C1-101"></div>' +
+      '<div class="field"><label for="ex-date">التاريخ (يوم/شهر/سنة)</label><input id="ex-date" class="input" type="text" inputmode="numeric" placeholder="15/01/2027" style="width:9rem"></div>' +
+      '<div class="field"><label for="ex-start">من</label><input id="ex-start" class="input" type="text" inputmode="numeric" value="09:00" style="width:5rem"></div>' +
+      '<div class="field"><label for="ex-end">إلى</label><input id="ex-end" class="input" type="text" inputmode="numeric" value="11:00" style="width:5rem"></div>' +
+      '<div class="field"><label for="ex-room">القاعة</label><select id="ex-room" class="input"></select></div>' +
       '<button class="btn btn-primary" type="button" id="ex-add">إضافة</button></div>' +
       '<p id="ex-msg" class="form-error" hidden></p></div>' +
       '<div class="card"><div class="card-head"><h3>إدخال جماعي</h3>' +
-      '<span class="small muted">سطر لكل امتحان: كود المقرر، النوع، التاريخ (YYYY-MM-DD)، من، إلى، القاعة — بتاب أو فاصلة</span></div>' +
-      '<textarea id="ex-bulk" class="input" rows="6" style="width:100%;font-family:monospace" placeholder="CS111&#9;Final&#9;2027-01-10&#9;09:00&#9;11:00&#9;C1-101"></textarea>' +
+      '<span class="small muted">سطر لكل امتحان: كود المقرر، النوع، التاريخ (يوم/شهر/سنة)، من، إلى، القاعة — بتاب أو فاصلة</span></div>' +
+      '<textarea id="ex-bulk" class="input" rows="6" style="width:100%;font-family:monospace" placeholder="CS111&#9;Final&#9;15/01/2027&#9;09:00&#9;11:00&#9;C1-101"></textarea>' +
       '<div class="row" style="margin-top:.6rem"><button class="btn btn-primary" type="button" id="ex-bulk-go">تحليل وإضافة</button></div>' +
       '<p id="ex-bulk-msg" class="form-error" hidden></p></div>' +
       '<div class="card"><div class="card-head"><h3>الجدول المسجّل</h3><span id="ex-count" class="badge badge-muted"></span></div>' +
       '<div id="ex-list" class="muted">جارٍ التحميل…</div></div>';
+
+    var roomSel = root.querySelector('#ex-room');
+    roomSel.innerHTML = roomList.map(function (r) { return '<option value="' + esc(r) + '">' + esc(r) + '</option>'; }).join('')
+      || '<option value="">لا توجد قاعات</option>';
 
     var facSel = root.querySelector('#ex-fac');
     var levelSel = root.querySelector('#ex-level');
@@ -1025,7 +1034,7 @@
           date: root.querySelector('#ex-date').value,
           startTime: root.querySelector('#ex-start').value,
           endTime: root.querySelector('#ex-end').value,
-          room: root.querySelector('#ex-room').value
+          room: roomSel.value
         });
         toast('تمت إضافة الامتحان');
         await loadList();

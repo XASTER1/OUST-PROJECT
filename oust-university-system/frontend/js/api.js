@@ -889,6 +889,9 @@
     lecturesMine: function () {
       return this.mode === 'api' ? request('/api/lectures/mine') : Promise.resolve([]);
     },
+    examRooms: function () {
+      return this.mode === 'api' ? request('/api/exams/rooms') : Promise.resolve({ rooms: [], count: 0 });
+    },
     examsMine: function () {
       return this.mode === 'api' ? request('/api/exams/mine')
         : Promise.resolve({ exams: [], notAnnounced: [], clashes: 0 });
