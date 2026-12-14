@@ -271,7 +271,7 @@
           var nw2 = root.querySelector('#pw-new2').value;
           var errEl = root.querySelector('#pw-error');
           if (nw.length < 8) { errEl.textContent = 'كلمة المرور الجديدة لازم 8 حروف على الأقل.'; errEl.hidden = false; return; }
-          if (nw !== nw2) { errEl.textContent = 'التأكيد مش مطابق.'; errEl.hidden = false; return; }
+          if (nw !== nw2) { errEl.textContent = 'التأكيد غير مطابق.'; errEl.hidden = false; return; }
           Api.changePassword(cur, nw).then(function () {
             state.user.mustChangePassword = false;
             closeModal();
@@ -344,7 +344,7 @@
     var allowed = NAV[role] || [];
     if (!allowed.some(function (item) { return item.id === view; })) {
       if (view !== 'dashboard' && allowed.length) {
-        toast('الصفحة دي مش متاحة لحسابك.', 'danger');
+        toast('هذه الصفحة غير متاحة لحسابك.', 'danger');
         navigate('dashboard', {}, true);
         return;
       }
@@ -382,7 +382,7 @@
       if (token !== state.renderId) return;
       // 403 معناه الشاشة دي مش من صلاحيات الدور الحالي: رسالة عربية مفهومة بدل نص الخطأ.
       if (err && err.status === 403) {
-        root.innerHTML = '<div class="card empty"><h3>الصفحة دي مش من صلاحياتك</h3>' +
+        root.innerHTML = '<div class="card empty"><h3>هذه الصفحة ليست من صلاحياتك</h3>' +
           '<p class="muted">الشاشة دي متاحة لدور تاني. ارجع للوحة التحكم.</p></div>';
         return;
       }
@@ -408,7 +408,7 @@
     (data.cards || []).forEach(function (c) {
       html += '<div class="card"><div class="card-head"><h3>' + esc(c.title) + '</h3></div>';
       if (c.type === 'schedule') {
-        if (!c.items || !c.items.length) html += '<div class="empty">مفيش عناصر لعرضها.</div>';
+        if (!c.items || !c.items.length) html += '<div class="empty">لا توجد عناصر لعرضها.</div>';
         else {
           html += '<ul class="list">' + c.items.map(function (it) {
             return '<li><div><strong>' + esc(it.title) + '</strong><div class="small muted">' + esc(it.meta) + '</div></div></li>';
@@ -446,7 +446,7 @@
     var user = state.user;
     if (user.role === 'Student') {
       var items = await Api.myCourses();
-      if (!items.length) { root.innerHTML = '<div class="card empty"><h3>مفيش مقررات مسجّلة</h3><p>راجع شؤون الطلاب للتسجيل.</p></div>'; return; }
+      if (!items.length) { root.innerHTML = '<div class="card empty"><h3>لا توجد مقررات مسجّلة</h3><p>راجع شؤون الطلاب للتسجيل.</p></div>'; return; }
       root.innerHTML = '<div class="grid-2">' + items.map(function (c) {
         return '<div class="card"><div class="card-head"><div><h3>' + esc(c.nameAr) + '</h3>' +
           '<div class="course-code">' + esc(c.code) + ' · ' + c.creditHours + ' ساعات</div></div>' +
@@ -482,7 +482,7 @@
 
   VIEWS.schedule = async function (root) {
     var secs = await Api.schedule();
-    if (!secs.length) { root.innerHTML = '<div class="card empty"><h3>مفيش مواعيد</h3></div>'; return; }
+    if (!secs.length) { root.innerHTML = '<div class="card empty"><h3>لا توجد مواعيد</h3></div>'; return; }
     var days = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس'];
 
     // كل مقرر له اتنين في الجدول: المحاضرة (الدكتور) والسكشن (المعيد).
@@ -523,7 +523,7 @@
             ' <span class="' + cls + '">' + esc(s.kind) + '</span>' +
             '<div class="small muted">' + esc(s.start) + '-' + esc(s.end) + ' · ' + esc(s.room || '') + '</div>' +
             '<div class="small muted">' + esc(s.who || '') + '</div></div></li>';
-        }).join('') + '</ul>' : '<div class="empty small">مفيش مواعيد</div>') + '</div>';
+        }).join('') + '</ul>' : '<div class="empty small">لا توجد مواعيد</div>') + '</div>';
     }).join('') + '</div>';
     root.innerHTML = html;
   };
@@ -532,7 +532,7 @@
     var user = state.user;
     if (user.role === 'Student') {
       var items = await Api.grades();
-      if (!items.length) { root.innerHTML = '<div class="card empty"><h3>مفيش درجات مسجّلة</h3></div>'; return; }
+      if (!items.length) { root.innerHTML = '<div class="card empty"><h3>لا توجد درجات مسجّلة</h3></div>'; return; }
       var summary = null;
       try { summary = await Api.gradesSummary(); } catch (e) { summary = null; }
       var avg = summary ? Number(summary.average) : items.reduce(function (s, i) { return s + i.percent; }, 0) / items.length;
@@ -572,7 +572,7 @@
     /* دكتور / معيد: رصد الدرجات */
     var secs = await Api.schedule();
     var unit = 'Sections';
-    if (!secs.length) { root.innerHTML = '<div class="card empty"><h3>مفيش ' + unit + ' مسندة ليك</h3></div>'; return; }
+    if (!secs.length) { root.innerHTML = '<div class="card empty"><h3>لا توجد ' + unit + ' مسندة إليك</h3></div>'; return; }
 
     // خريطة الكلية لكل مقرر، عشان خانة اختيار الكلية
     var facs = await Api.faculties();
@@ -646,7 +646,7 @@
 
     if (emptyFaculty || !activeId) {
       root.querySelector('#roster-count').textContent = '0 طالب';
-      root.querySelector('#roster-box').innerHTML = '<div class="card empty"><h3>مفيش Sections في الكلية دي</h3>' +
+      root.querySelector('#roster-box').innerHTML = '<div class="card empty"><h3>لا توجد Sections في هذه الكلية</h3>' +
         '<p class="small muted">اختار كلية تانية أو «كل الكليات».</p></div>';
       return;
     }
@@ -736,7 +736,7 @@
           '<td class="num hide-sm">' + (r.gpa ? Number(r.gpa).toFixed(2) : '—') + '</td>' +
           '<td class="num"><span class="badge ' + (r.active ? 'badge-green' : 'badge-red') + '">' + (r.active ? 'نشط' : 'موقوف') + '</span></td>' +
           '<td class="num"><button class="btn btn-danger btn-sm" type="button" data-del="' + r.id + '" data-name="' + esc(r.fullName) + '">حذف</button></td></tr>';
-      }).join('') : '<tr><td colspan="8" class="table-empty">مفيش نتائج مطابقة.</td></tr>') +
+      }).join('') : '<tr><td colspan="8" class="table-empty">لا توجد نتائج مطابقة.</td></tr>') +
       '</tbody></table></div>' +
       '<div class="row" style="margin-top:.9rem;justify-content:center">' +
         '<button class="btn btn-ghost btn-sm" type="button" id="p-prev"' + (page <= 1 ? ' disabled' : '') + '>السابق</button>' +
@@ -871,7 +871,7 @@
   VIEWS.chat = async function (root) {
     var rooms = await Api.chatRooms();
     state.rooms = rooms;
-    if (!rooms.length) { root.innerHTML = '<div class="card empty"><h3>مفيش رومات متاحة</h3></div>'; return; }
+    if (!rooms.length) { root.innerHTML = '<div class="card empty"><h3>لا توجد رومات متاحة</h3></div>'; return; }
     var activeId = state.params.id || rooms[0].id;
     var active = rooms.filter(function (r) { return String(r.id) === String(activeId); })[0] || rooms[0];
 
@@ -880,7 +880,7 @@
         '<div class="chat-rooms"><div class="chat-rooms-head">الرومات (' + rooms.length + ')</div>' +
         rooms.map(function (r) {
           return '<button type="button" class="room-item' + (r.id === active.id ? ' active' : '') + '" data-room="' + r.id + '">' +
-            esc(r.name) + '<small>' + (r.lastMessage ? esc(label(r.lastMessage.senderName)) + ': ' + esc(String(r.lastMessage.body).slice(0, 40)) : 'مفيش رسائل') + '</small></button>';
+            esc(r.name) + '<small>' + (r.lastMessage ? esc(label(r.lastMessage.senderName)) + ': ' + esc(String(r.lastMessage.body).slice(0, 40)) : 'لا توجد رسائل') + '</small></button>';
         }).join('') + '</div>' +
         '<div class="chat-panel">' +
           '<div class="chat-head"><h3>' + esc(active.name) + '</h3>' +
@@ -903,7 +903,7 @@
 
     function paint(msgs) {
       countEl.textContent = msgs.length + ' رسالة';
-      if (!msgs.length) { body.innerHTML = '<div class="empty small">مفيش رسائل. ابدأ أنت.</div>'; return; }
+      if (!msgs.length) { body.innerHTML = '<div class="empty small">لا توجد رسائل. ابدأ المحادثة.</div>'; return; }
       var nearBottom = body.scrollHeight - body.scrollTop - body.clientHeight < 60;
       body.innerHTML = msgs.map(function (m) {
         var mine = m.mine || (state.user && m.senderId === state.user.id);
@@ -1062,7 +1062,7 @@
           (data.belowMinimumCount ? '<div class="notice notice-danger">عندك ' + nf(data.belowMinimumCount) + ' مقرر تحت الحد الأدنى. راجع شؤون الطلاب.</div>' : '') +
           '<div class="table-wrap"><table class="table"><thead><tr>' +
             '<th>المقرر</th><th>غياب المحاضرة</th><th>النسبة</th><th>غياب Section</th><th>النسبة</th><th>نسبة الحضور</th><th>نسبة الغياب</th><th>الحالة</th>' +
-          '</tr></thead><tbody>' + (rows || '<tr><td colspan="8">مفيش بيانات.</td></tr>') + '</tbody></table></div>' +
+          '</tr></thead><tbody>' + (rows || '<tr><td colspan="8">لا توجد بيانات.</td></tr>') + '</tbody></table></div>' +
           '<p class="small muted">الحضور بيتسجل من الدكتور (محاضرة) والمعيد (Section). الطالب بيشوف النسبة بس.</p>' +
         '</div>';
       return;
@@ -1073,7 +1073,7 @@
     var mine = isDoctor ? await Api.lecturesMine() : await Api.schedule();
     mine = mine || [];
     if (!mine.length) {
-      root.innerHTML = '<div class="card"><div class="muted">مفيش ' + (isDoctor ? 'محاضرات' : 'Sections') + ' مسندة ليك.</div></div>';
+      root.innerHTML = '<div class="card"><div class="muted">لا توجد ' + (isDoctor ? 'محاضرات' : 'Sections') + ' مسندة إليك.</div></div>';
       return;
     }
 

@@ -118,7 +118,7 @@
       if (String(currentUser.password) !== String(current)) {
         return Promise.reject(fail('كلمة المرور الحالية غير صحيحة.', 400));
       }
-      if (String(next || '').length < 8) return Promise.reject(fail('كلمة المرور الجديدة لازم 8 حروف على الأقل.', 400));
+      if (String(next || '').length < 8) return Promise.reject(fail('يجب ألا تقل كلمة المرور الجديدة عن 8 أحرف.', 400));
       currentUser.password = next;
       currentUser.passwordChanged = true;
       currentUser.mustChangePassword = false;
@@ -383,7 +383,7 @@
       if (role === 'Student' && !lvl) return Promise.reject(fail('الفرقة مطلوبة للطالب.', 400));
 
       var fullName = String(payload.fullName || '').trim();
-      if (fullName.length < 3) return Promise.reject(fail('الاسم مطلوب (3 حروف على الأقل).', 400));
+      if (fullName.length < 3) return Promise.reject(fail('الاسم مطلوب (3 أحرف على الأقل).', 400));
 
       // الكود بيتولّد بنمط الدور: طالب CS-1-0001 / دكتور DR-CS-01 / معيد TA-CS-01.
       // ده كان بياخد نمط الطالب لكل الأدوار، فالدكتور والمعيد كانوا بيتصادموا مع كود طالب.
@@ -430,7 +430,7 @@
       var db = Demo.db();
       var count = 0;
       var next = String(newPassword || '');
-      if (next.length < 8) return Promise.reject(fail('كلمة المرور الجديدة لازم 8 حروف على الأقل.', 400));
+      if (next.length < 8) return Promise.reject(fail('يجب ألا تقل كلمة المرور الجديدة عن 8 أحرف.', 400));
       db.users.forEach(function (u) {
         if (u.role === 'Student' && u.levelId === Number(levelId)) {
           // كلمة المرور اللي الإدارة حددتها بتتخزن نهائي — مش علامة مؤقتة
@@ -777,7 +777,7 @@
         return request('/api/auth/login', { method: 'POST', body: { username: username, password: password } })
           .catch(function (err) {
             if (err && (err.status === undefined || err.status === 0)) {
-              throw fail('تعذّر الوصول للخادم. اتأكد من الإنترنت وجرّب تاني — ولو الخادم كان نايم، أول طلب بياخد لحد 30 ثانية.', 0);
+              throw fail('تعذّر الاتصال بالخادم. تأكد من اتصالك بالإنترنت وأعد المحاولة. أول طلب بعد فترة عدم استخدام قد يستغرق حتى 30 ثانية.', 0);
             }
             throw err;
           })
