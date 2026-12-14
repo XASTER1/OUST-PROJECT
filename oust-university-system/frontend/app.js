@@ -461,29 +461,46 @@
     var secs = await Api.schedule();
     if (!secs.length) { root.innerHTML = '<div class="card empty"><h3>مفيش مواعيد</h3></div>'; return; }
     var days = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس'];
+
+    // كل مقرر له اتنين في الجدول: المحاضرة (الدكتور) والسكشن (المعيد).
+    // الـAPI بيرجّع الاتنين في نفس السطر، فبنفصلهم هنا عشان الطالب يشوف أسبوعه كامل.
+    var items = [];
+    secs.forEach(function (s) {
+      if (s.lectureDay) {
+        items.push({ kind: 'محاضرة', code: s.courseCode, name: s.courseName, day: s.lectureDay,
+          start: s.lectureStartTime, end: s.lectureEndTime, room: s.lectureRoom, who: s.doctorName });
+      }
+      items.push({ kind: 'سكشن', code: s.courseCode, name: s.courseName, day: s.day,
+        start: s.startTime, end: s.endTime, room: s.room, who: s.taName });
+    });
+
     var conflicts = [];
-    for (var i = 0; i < secs.length; i++) {
-      for (var j = i + 1; j < secs.length; j++) {
-        if (secs[i].day === secs[j].day && secs[i].startTime < secs[j].endTime && secs[j].startTime < secs[i].endTime) {
-          conflicts.push([secs[i], secs[j]]);
+    for (var i = 0; i < items.length; i++) {
+      for (var j = i + 1; j < items.length; j++) {
+        if (items[i].day === items[j].day && items[i].start < items[j].end && items[j].start < items[i].end) {
+          conflicts.push([items[i], items[j]]);
         }
       }
     }
+
     var html = '';
     if (conflicts.length) {
       html += '<div class="notice notice-danger" style="margin-bottom:1rem"><strong>تعارض في الجدول:</strong> ' +
-        conflicts.map(function (p) { return esc(p[0].courseCode || p[0].courseName) + ' مع ' + esc(p[1].courseCode || p[1].courseName); }).join(' · ') +
+        conflicts.map(function (p) { return esc(p[0].code) + ' ' + esc(p[0].kind) + ' مع ' + esc(p[1].code) + ' ' + esc(p[1].kind); }).join(' · ') +
         '</div>';
     }
     html += '<div class="grid-2">' + days.map(function (day) {
-      var list = secs.filter(function (s) { return s.day === day; }).sort(function (a, b) { return a.startTime < b.startTime ? -1 : 1; });
+      var list = items.filter(function (s) { return s.day === day; })
+        .sort(function (a, b) { return a.start < b.start ? -1 : 1; });
       return '<div class="card"><div class="card-head"><h3>' + esc(day) + '</h3>' +
-        '<span class="badge badge-muted">' + list.length + ' محاضرة</span></div>' +
+        '<span class="badge badge-muted">' + list.length + ' موعد</span></div>' +
         (list.length ? '<ul class="list">' + list.map(function (s) {
-          return '<li><div class="grow"><strong>' + esc(s.courseCode || '') + ' — ' + esc(s.courseName || '') + '</strong>' +
-            '<div class="small muted">' + esc(s.startTime) + '-' + esc(s.endTime) + ' · ' + esc(s.room || '') + '</div>' +
-            '<div class="small muted">' + esc(s.doctorName || '') + (s.taName ? ' · معيد: ' + esc(s.taName) : '') + '</div></div></li>';
-        }).join('') + '</ul>' : '<div class="empty small">مفيش محاضرات</div>') + '</div>';
+          var cls = s.kind === 'سكشن' ? 'badge badge-gold' : 'badge badge-muted';
+          return '<li><div class="grow"><strong>' + esc(s.code || '') + ' — ' + esc(s.name || '') + '</strong>' +
+            ' <span class="' + cls + '">' + esc(s.kind) + '</span>' +
+            '<div class="small muted">' + esc(s.start) + '-' + esc(s.end) + ' · ' + esc(s.room || '') + '</div>' +
+            '<div class="small muted">' + esc(s.who || '') + '</div></div></li>';
+        }).join('') + '</ul>' : '<div class="empty small">مفيش مواعيد</div>') + '</div>';
     }).join('') + '</div>';
     root.innerHTML = html;
   };
