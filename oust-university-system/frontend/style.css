@@ -464,13 +464,3 @@ table.table td.num, table.table th.num { text-align: center; font-variant-numeri
 }
 .room-picker .room-row input { accent-color: #b8912f; }
 .room-picker .room-name { font-weight: 600; min-width: 5.5rem; }
-
-/* ============================== عن المشروع ============================== */
-.login-credits { margin-top: .9rem; border-top: 1px solid var(--line); padding-top: .55rem; }
-.login-credits > summary { cursor: pointer; font-size: .86rem; font-weight: 600; color: var(--ink-soft); list-style: none; }
-.login-credits > summary::-webkit-details-marker { display: none; }
-.login-credits > summary::before { content: "▾"; display: inline-block; margin-inline-end: .35rem; color: var(--teal); }
-.login-credits[open] > summary::before { content: "▴"; }
-.credits-list { list-style: none; margin: .55rem 0 0; padding: 0; display: grid; gap: .3rem; }
-.credits-list li { display: flex; align-items: baseline; justify-content: space-between; gap: .6rem; font-size: .82rem; line-height: 1.35; }
-.credits-list .credit-code { color: var(--ink-soft); font-variant-numeric: tabular-nums; flex: 0 0 auto; }
