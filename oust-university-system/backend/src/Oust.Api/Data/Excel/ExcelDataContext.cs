@@ -498,14 +498,19 @@ public sealed class ExcelDataContext
     /// بيسجّل إن فيه تغيير ويخلّي الكتابة الفعلية للملف على الخدمة الخلفية.
     /// السبب: كتابة ملف فيه 180 ألف صف بتاخد ثواني، ومش منطقي كل طلب يستنى.
     /// </summary>
+    /// <summary>بيتصدر إشارة لكل تغيير، فالكتابة بتحصل بعد جزء من الثانية بدل ما تستنى المؤقت.</summary>
+    public readonly SemaphoreSlim SaveSignal = new(0, 1);
+
     public int SaveChanges()
     {
         lock (_gate)
         {
             _dirty = true;
             _pendingChanges++;
-            return 0;
         }
+        // إشارة واحدة كفاية: لو فيه كتابة مستنية، التغيير الجديد هيتكتب معاها.
+        if (SaveSignal.CurrentCount == 0) SaveSignal.Release();
+        return 0;
     }
 
     public bool HasPendingChanges

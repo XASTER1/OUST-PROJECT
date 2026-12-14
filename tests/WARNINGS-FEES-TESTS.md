@@ -51,6 +51,28 @@ Role walls
 - Login hardening, lockout and the rest of the security pass.
 - Reading another student's data by changing ids in the request; that belongs to the security pass.
 
+## Pointing the frontend at a local API
+
+The frontend reads its API address from the browser, not from a file, so nothing in the repo
+has to change. Open the app, then in the browser console on the same page:
+
+```js
+localStorage.setItem('oust.config', JSON.stringify({ base: 'http://127.0.0.1:5199', mode: 'api' }));
+localStorage.removeItem('oust.token');
+location.reload();
+```
+
+That points the app at the local API. To go back to the deployed one, remove the key and reload:
+
+```js
+localStorage.removeItem('oust.config');
+location.reload();
+```
+
+If the API is on a different port, change the URL in the first line. The local API must be
+started with the frontend's origin allowed, which it is by default when no CORS origins are
+configured.
+
 ## Restart check
 
 The workbook is written by a background service every 10 seconds. After the last write,
@@ -59,3 +81,11 @@ wait about 15 seconds, stop the API, start it again on the same file, and read t
 Result on 14 December 2026, local copy of the production workbook: a warning (MTH101,
 WeakResults, note "persist-test") and a fee status of Unpaid with its two notices were all
 present after the restart, with nothing duplicated.
+
+## Hard kill
+
+A write is flushed about a second after it is made, and a graceful stop flushes anything left,
+so a hard kill can only lose the last moment of writes.
+
+Result on 14 December 2026: a warning was written, the process was killed with SIGKILL three
+seconds later without any shutdown, and the warning was still there after starting the API again.
