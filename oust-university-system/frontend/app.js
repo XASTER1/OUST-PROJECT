@@ -573,21 +573,70 @@
     var secs = await Api.schedule();
     var unit = 'سكاشن';
     if (!secs.length) { root.innerHTML = '<div class="card empty"><h3>مفيش ' + unit + ' مسندة ليك</h3></div>'; return; }
-    var activeId = state.params.sectionId || secs[0].id;
-    root.innerHTML =
-      '<div class="card" style="margin-bottom:1rem"><div class="row">' +
-        '<label for="sec-select" class="small"><strong>السكشن:</strong></label>' +
-        '<select id="sec-select" style="max-width:420px">' +
-        secs.map(function (s) {
+
+    // خريطة الكلية لكل مقرر، عشان خانة اختيار الكلية
+    var facs = await Api.faculties();
+    var courseFaculty = {};
+    try {
+      (await Api.courses()).forEach(function (c) { courseFaculty[c.code] = c.facultyId; });
+    } catch (e) { /* لو فشلت، الخانة بتفضل "كل الكليات" */ }
+
+    var facultyIds = secs.map(function (s) { return courseFaculty[s.courseCode]; })
+      .filter(function (v) { return v !== undefined && v !== null; });
+    var defaultFaculty = state.params.facultyId !== undefined ? String(state.params.facultyId)
+      : (facultyIds.indexOf(state.user.facultyId) >= 0 ? String(state.user.facultyId) : 'all');
+
+    var visible = defaultFaculty === 'all'
+      ? secs
+      : secs.filter(function (s) { return String(courseFaculty[s.courseCode]) === defaultFaculty; });
+    if (!visible.length) visible = secs; // ما يفتحش على قايمة فاضية أبدًا
+
+    var activeId = state.params.sectionId || visible[0].id;
+    if (!visible.some(function (s) { return String(s.id) === String(activeId); })) activeId = visible[0].id;
+
+    // تجميع بالقايمة: المحاضرة فوق، وتحتها سكاشنها
+    var groups = [];
+    var groupIndex = {};
+    visible.forEach(function (s) {
+      var key = s.courseCode + '|' + (s.lectureDay || '') + '|' + (s.lectureStartTime || '');
+      if (groupIndex[key] === undefined) {
+        groupIndex[key] = groups.length;
+        groups.push({ head: s, items: [] });
+      }
+      groups[groupIndex[key]].items.push(s);
+    });
+
+    var options = groups.map(function (g) {
+      var head = g.head;
+      var lectureLabel = head.courseCode + ' — ' + head.courseName +
+        (head.lectureDay ? ' · محاضرة ' + head.lectureDay + ' ' + head.lectureStartTime : '');
+      return '<optgroup label="' + esc(lectureLabel) + '">' +
+        g.items.map(function (s) {
           return '<option value="' + s.id + '"' + (String(s.id) === String(activeId) ? ' selected' : '') + '>' +
-            esc(s.courseCode + ' — ' + s.courseName + ' · سكشن ' + s.day + ' ' + s.startTime +
-                (s.lectureDay ? ' · محاضرة ' + s.lectureDay + ' ' + s.lectureStartTime : '')) + '</option>';
-        }).join('') + '</select>' +
+            esc('سكشن ' + s.day + ' ' + s.startTime) + '</option>';
+        }).join('') + '</optgroup>';
+    }).join('');
+
+    root.innerHTML =
+      '<div class="card" style="margin-bottom:1rem"><div class="row" style="gap:.6rem;align-items:center">' +
+        '<label for="fac-select" class="small"><strong>الكلية:</strong></label>' +
+        '<select id="fac-select" class="input" style="max-width:220px">' +
+          '<option value="all"' + (defaultFaculty === 'all' ? ' selected' : '') + '>كل الكليات</option>' +
+          facs.map(function (f) {
+            return '<option value="' + f.id + '"' + (String(f.id) === defaultFaculty ? ' selected' : '') + '>' +
+              esc(label(f.nameAr)) + '</option>';
+          }).join('') +
+        '</select>' +
+        '<label for="sec-select" class="small"><strong>المحاضرة / السكشن:</strong></label>' +
+        '<select id="sec-select" class="input" style="max-width:460px">' + options + '</select>' +
         '<div class="row-end"><span class="badge badge-muted" id="roster-count">—</span></div>' +
       '</div></div><div id="roster-box"><div class="card"><div class="skeleton" style="width:50%"></div></div></div>';
 
+    root.querySelector('#fac-select').addEventListener('change', function (e) {
+      navigate('grades', { facultyId: e.target.value, sectionId: '' }, true);
+    });
     root.querySelector('#sec-select').addEventListener('change', function (e) {
-      navigate('grades', { sectionId: e.target.value }, true);
+      navigate('grades', { facultyId: defaultFaculty, sectionId: e.target.value }, true);
     });
 
     var data = await Api.roster(activeId);
