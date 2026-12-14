@@ -204,7 +204,7 @@ public class DashboardController : ControllerBase
         {
             Label = "الكليات",
             Value = faculties.Count,
-            Foot = facultyNames.Count > 0 ? string.Join(" · ", facultyNames) : "مفيش كليات مسجّلة"
+            Foot = facultyNames.Count > 0 ? string.Join(" · ", facultyNames) : "لا توجد كليات مسجّلة"
         });
 
         var levelCount = _db.Levels.Count();
@@ -221,9 +221,7 @@ public class DashboardController : ControllerBase
         {
             Label = "المقررات",
             Value = enrolledCourseCount,
-            Foot = $"فيها تسجيل · الكتالوج {courseCount}"
-                + (catalogOnly > 0 ? $" · {catalogOnly} من غير تسجيل" : string.Empty)
-                + $" ({CourseCountFoot(courseCount, perFacultyCourses)})"
+            Foot = "فيها تسجيل"
         });
 
         dashboard.Stats.Add(new StatDto
@@ -264,7 +262,7 @@ public class DashboardController : ControllerBase
     private static string CourseCountFoot(int courseCount, List<int> perFaculty)
     {
         if (perFaculty.Count == 0)
-            return "مفيش مقررات مسجّلة";
+            return "لا توجد مقررات مسجّلة";
 
         var min = perFaculty.Min();
         var max = perFaculty.Max();

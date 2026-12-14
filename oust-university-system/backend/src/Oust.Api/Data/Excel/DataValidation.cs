@@ -22,10 +22,10 @@ public static class DataValidation
         if (trimmed.Length > 24) return "الكود طويل جدًا.";
         return role switch
         {
-            UserRole.Student => StudentCode.IsMatch(trimmed) ? null : "كود الطالب لازم يكون بالشكل CS-1-0001.",
-            UserRole.Doctor => StaffCode.IsMatch(trimmed) && trimmed.StartsWith("DR-") ? null : "كود الدكتور لازم يكون بالشكل DR-CS-01.",
-            UserRole.Ta => StaffCode.IsMatch(trimmed) && trimmed.StartsWith("TA-") ? null : "كود المعيد لازم يكون بالشكل TA-CS-01.",
-            _ => AdminCode.IsMatch(trimmed) ? null : "كود الإدارة لازم يكون admin."
+            UserRole.Student => StudentCode.IsMatch(trimmed) ? null : "يجب أن يكون كود الطالب بالشكل CS-1-0001.",
+            UserRole.Doctor => StaffCode.IsMatch(trimmed) && trimmed.StartsWith("DR-") ? null : "يجب أن يكون كود الدكتور بالشكل DR-CS-01.",
+            UserRole.Ta => StaffCode.IsMatch(trimmed) && trimmed.StartsWith("TA-") ? null : "يجب أن يكون كود المعيد بالشكل TA-CS-01.",
+            _ => AdminCode.IsMatch(trimmed) ? null : "يجب أن يكون كود الإدارة admin."
         };
     }
 
@@ -35,7 +35,7 @@ public static class DataValidation
         var trimmed = fullName.Trim();
         if (trimmed.Length < 3) return "الاسم قصير جدًا.";
         if (trimmed.Length > 80) return "الاسم طويل جدًا (الحد 80 حرف).";
-        if (!trimmed.Any(char.IsLetter)) return "الاسم لازم يكون فيه حروف.";
+        if (!trimmed.Any(char.IsLetter)) return "يجب أن يحتوي الاسم على حروف.";
         return null;
     }
 

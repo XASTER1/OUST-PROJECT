@@ -47,7 +47,7 @@ public class AuthController : ControllerBase
             Response.Headers.RetryAfter = seconds.ToString();
             return StatusCode(StatusCodes.Status429TooManyRequests, new
             {
-                message = $"محاولات دخول كتير على الحساب ده. جرّب تاني بعد {Math.Max(1, (int)Math.Ceiling(seconds / 60.0))} دقيقة.",
+                message = $"عدد محاولات الدخول على هذا الحساب كبير. يرجى المحاولة بعد {Math.Max(1, (int)Math.Ceiling(seconds / 60.0))} دقيقة.",
                 retryAfterSeconds = seconds
             });
         }
@@ -129,7 +129,7 @@ public class AuthController : ControllerBase
     public async Task<IActionResult> ChangePassword([FromBody] ChangePasswordRequest request)
     {
         if (request == null || string.IsNullOrWhiteSpace(request.NewPassword) || request.NewPassword.Length < 8)
-            return BadRequest(new { message = "كلمة المرور الجديدة لازم 8 حروف على الأقل." });
+            return BadRequest(new { message = "يجب ألا تقل كلمة المرور الجديدة عن 8 أحرف." });
 
         var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == User.GetUserId());
         if (user == null) return Unauthorized();
@@ -154,7 +154,7 @@ public class AuthController : ControllerBase
         catch (Exception ex)
         {
             return StatusCode(StatusCodes.Status500InternalServerError,
-                new { message = "كلمة المرور اتغيّرت في الذاكرة بس الحفظ على القرص فشل. جرّب تاني أو راجع الإدارة.", detail = ex.Message });
+                new { message = "تم تغيير كلمة المرور، لكن تعذّر حفظها على القرص. يرجى المحاولة مرة أخرى أو مراجعة الإدارة.", detail = ex.Message });
         }
 
         return Ok(new { ok = true });

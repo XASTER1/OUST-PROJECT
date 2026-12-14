@@ -386,7 +386,7 @@ public class AdminController : ControllerBase
     public async Task<IActionResult> UpdateCourseContent([FromBody] CourseContentRequest request)
     {
         if (request?.Items == null || request.Items.Count == 0)
-            return BadRequest(new { message = "مفيش مقررات في الطلب." });
+            return BadRequest(new { message = "لا توجد مقررات في الطلب." });
 
         var courses = await _db.Courses.ToListAsync();
         var byCode = courses.ToDictionary(c => c.Code.Trim().ToUpperInvariant(), c => c);
@@ -465,7 +465,7 @@ public class AdminController : ControllerBase
         {
             var hasSections = await _db.Sections.AnyAsync(s => s.TaId == id) || await _db.Lectures.AnyAsync(l => l.DoctorId == id);
             if (hasSections)
-                return BadRequest(new { message = "الدكتور/المعيد مسند لSections. لازم تعيد إسناد Sections الأول." });
+                return BadRequest(new { message = "الدكتور أو المعيد مسند إلى Sections. يجب إعادة إسناد Sections أولًا." });
         }
 
         // رسائل الشات مرتبطة بالمستخدم بقيود Restrict — نمسحها الأول.
@@ -486,7 +486,7 @@ public class AdminController : ControllerBase
         if (level == null) return NotFound(new { message = "الفرقة غير موجودة." });
 
         if (request == null || string.IsNullOrWhiteSpace(request.NewPassword) || request.NewPassword.Length < 8)
-            return BadRequest(new { message = "كلمة المرور الجديدة لازم 8 حروف على الأقل." });
+            return BadRequest(new { message = "يجب ألا تقل كلمة المرور الجديدة عن 8 أحرف." });
 
         var strength = PasswordPolicy.Check(request.NewPassword);
         if (!strength.Ok) return BadRequest(new { message = strength.Message });
@@ -683,7 +683,7 @@ public class AdminController : ControllerBase
         if (!System.IO.File.Exists(source)) return NotFound(new { message = "النسخة الاحتياطية مش موجودة." });
         _db.AutoSavePaused = true;
         System.IO.File.Copy(source, _db.FilePath, overwrite: true);
-        return Ok(new { restored = request.File, bytes = new FileInfo(_db.FilePath).Length, note = "الحفظ التلقائي متوقف؛ محتاج إعادة تشغيل الخدمة عشان تقرأ الملف." });
+        return Ok(new { restored = request.File, bytes = new FileInfo(_db.FilePath).Length, note = "الحفظ التلقائي متوقف؛ يلزم إعادة تشغيل الخدمة لقراءة الملف." });
     }
 
     /// <summary>
