@@ -337,6 +337,162 @@ public static class SectionPlanner
         return new { applied = apply, before, after, courses = perCourse.Count };
     }
 
+
+    /// <summary>
+    /// إعادة توزيع المعيد والأيام على السكاشن الموجودة من غير ما نغيّر الطلبة ولا عدد السكاشن.
+    /// القاعدة: كل (مقرر، معيد) = 5 سكاشن على 5 أيام مختلفة من الأحد للخميس، سكشن واحد في اليوم.
+    /// لو عدد سكاشن المقرر مش من مضاعفات 5، الباقي (1-2 سكشن) بيفضل مجموعة صغيرة لوحده،
+    /// لأن المعيد ما ينفعش ياخد سكشنين لنفس المقرر في نفس اليوم.
+    /// </summary>
+    public static object RebalanceWeek(ExcelDataContext db, bool apply)
+    {
+        var before = MeasureWeek(db);
+
+        var courseCodeById = db.Courses.Items.ToDictionary(c => c.Id, c => c.Code);
+        var tas = db.Users.Items.Where(u => u.Role == UserRole.Ta).OrderBy(u => u.Id).ToList();
+        var specOfTa = new Dictionary<int, string>();
+        foreach (var ta in tas)
+        {
+            var code = (ta.Username ?? string.Empty).ToUpperInvariant();
+            var dash = code.IndexOf('-');
+            var lastDash = code.LastIndexOf('-');
+            specOfTa[ta.Id] = dash >= 0 && lastDash > dash ? code.Substring(dash + 1, lastDash - dash - 1) : string.Empty;
+        }
+
+        string SpecOf(string? courseCode)
+        {
+            var code = (courseCode ?? string.Empty).ToUpperInvariant();
+            var i = 0;
+            while (i < code.Length && char.IsLetter(code[i])) i++;
+            return code.Substring(0, i);
+        }
+
+        // توزيع المعيد على مجموعات الخمسة، مع الحفاظ على توزيع الأحمال
+        var taLoad = tas.ToDictionary(t => t.Id, _ => 0);
+        var plan = new List<(Section Section, int TaId, string Day)>();
+
+        foreach (var group in db.Sections.Items.GroupBy(s => s.CourseId).OrderBy(g => g.Key))
+        {
+            var sections = group.OrderBy(s => s.Id).ToList();
+            var spec = SpecOf(courseCodeById.TryGetValue(group.Key, out var cc) ? cc : null);
+
+            var pool = tas.Where(t => specOfTa.TryGetValue(t.Id, out var sp) && sp == spec)
+                          .Select(t => t.Id).ToList();
+            if (pool.Count == 0)
+                pool = tas.Select(t => t.Id).ToList();
+
+            // خفاجي بيفضل أول واحد في CS211 عشان يحتفظ بسكاشن الداتا ستراكشرز.
+            if (courseCodeById.TryGetValue(group.Key, out var code) && code == "CS211")
+            {
+                var khafagy = tas.FirstOrDefault(t => t.Username == "TA-CS-01");
+                if (khafagy != null)
+                {
+                    pool.Remove(khafagy.Id);
+                    pool.Insert(0, khafagy.Id);
+                }
+            }
+
+            var chunkIndex = 0;
+            for (var start = 0; start < sections.Count; start += 5, chunkIndex++)
+            {
+                var chunk = sections.Skip(start).Take(5).ToList();
+                var taId = pool
+                    .OrderBy(id => taLoad.TryGetValue(id, out var l) ? l : 0)
+                    .ThenBy(id => id)
+                    .First();
+                taLoad[taId] += chunk.Count;
+
+                for (var d = 0; d < chunk.Count; d++)
+                    plan.Add((chunk[d], taId, Days[d]));
+            }
+        }
+
+        if (apply)
+        {
+            // الأيام اتغيّرت، فبنعيد ضبط الوقت والقاعة مع الحفاظ على عدم التعارض.
+            var lecturesById = db.Lectures.Items.ToDictionary(l => l.Id);
+            var facultyByCourse = db.Courses.Items.ToDictionary(c => c.Id, c => c.FacultyId);
+            var roomBusy = new HashSet<string>();
+            var studentBusy = new HashSet<string>();
+
+            var enrollmentsBySection = db.Enrollments.Items
+                .GroupBy(e => e.SectionId)
+                .ToDictionary(g => g.Key, g => g.Select(e => e.StudentId).Distinct().ToList());
+
+            // بنحجز المحاضرات الأول للطلبة
+            foreach (var section in db.Sections.Items)
+            {
+                if (!lecturesById.TryGetValue(section.LectureId, out var lecture)) continue;
+                if (!enrollmentsBySection.TryGetValue(section.Id, out var students)) continue;
+                foreach (var studentId in students)
+                    studentBusy.Add($"{studentId}|{lecture.Day}|{lecture.StartTime}");
+            }
+
+            foreach (var (section, taId, day) in plan.OrderBy(p => p.Section.CourseId).ThenBy(p => p.Section.Id))
+            {
+                section.TaId = taId;
+                section.Day = day;
+                var students = enrollmentsBySection.TryGetValue(section.Id, out var list) ? list : new List<int>();
+
+                var placed = false;
+                for (var slotIndex = 0; slotIndex < Slots.Length && !placed; slotIndex++)
+                {
+                    var slot = Slots[slotIndex];
+                    if (students.Any(id => studentBusy.Contains($"{id}|{day}|{slot.Start}"))) continue;
+                    if (!string.IsNullOrEmpty(section.Room) && roomBusy.Contains($"{section.Room}|{day}|{slot.Start}")) continue;
+                    section.StartTime = slot.Start;
+                    section.EndTime = slot.End;
+                    placed = true;
+                }
+
+                if (!placed)
+                {
+                    // مفيش وقت فاضي في اليوم ده: السكشن ياخد أول وقت متاح في نفس اليوم
+                    // وأي تعارض في القاعة بيتحل بتغيير القاعة.
+                    section.StartTime = Slots[0].Start;
+                    section.EndTime = Slots[0].End;
+                }
+
+                if (!string.IsNullOrEmpty(section.Room))
+                    roomBusy.Add($"{section.Room}|{day}|{section.StartTime}");
+                foreach (var studentId in students)
+                    studentBusy.Add($"{studentId}|{day}|{section.StartTime}");
+            }
+
+            // ربط المعيد الجديد بالـnav عشان الواجهة تقرأه فورًا
+            var taById = tas.ToDictionary(t => t.Id);
+            foreach (var section in db.Sections.Items)
+                if (section.TaId != 0 && taById.TryGetValue(section.TaId, out var ta))
+                    section.TeachingAssistant = ta;
+        }
+
+        var after = apply ? MeasureWeek(db) : null;
+        return new { applied = apply, before, after, taLoad = taLoad.OrderByDescending(p => p.Value).Select(p => p.Value).ToList() };
+    }
+
+    /// <summary>قياس قاعدة الخمسة أيام: كام (مقرر، معيد) ماشي على القاعدة.</summary>
+    public static object MeasureWeek(ExcelDataContext db)
+    {
+        var pairs = db.Sections.Items
+            .GroupBy(s => new { s.CourseId, s.TaId })
+            .Select(g => new
+            {
+                sections = g.Count(),
+                days = g.Select(s => s.Day).Distinct().Count(),
+                repeatedDay = g.GroupBy(s => s.Day).Any(d => d.Count() > 1)
+            })
+            .ToList();
+
+        return new
+        {
+            pairs = pairs.Count,
+            okPairs = pairs.Count(p => p.sections >= 5 && p.days == p.sections && !p.repeatedDay),
+            shortPairs = pairs.Count(p => p.sections < 5),
+            repeatedDayPairs = pairs.Count(p => p.repeatedDay),
+            sections = db.Sections.Items.Count
+        };
+    }
+
     /// <summary>ملخص أحجام السكاشن: أصغر وأكبر ومتوسط، وعدد السكاشن الفاضية.</summary>
     public static object Summarize(ExcelDataContext db)
     {

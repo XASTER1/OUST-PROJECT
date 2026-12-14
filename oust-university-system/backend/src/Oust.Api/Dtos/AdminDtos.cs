@@ -110,3 +110,8 @@ public class FacultyDto
     public int StaffCount { get; set; }
     public List<LevelDto> Levels { get; set; } = new();
 }
+
+public class BackupRestoreRequest
+{
+    public string File { get; set; } = string.Empty;
+}
