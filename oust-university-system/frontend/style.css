@@ -417,6 +417,8 @@ table.table td.num, table.table th.num { text-align: center; font-variant-numeri
   table.table { font-size: .8rem; }
   table.table th, table.table td { padding: .45rem .5rem; }
   table.table td.mono, table.table td .mono { white-space: nowrap; }
+  /* على الموبايل بنخفي الأعمدة اللي مش لازمة عشان عمود الإجراءات يبان من غير سحب. */
+  .hide-sm { display: none !important; }
   table.table td:last-child .btn { padding: 5px 8px; font-size: 12px; }
   .att-count, .att-code { display: none; }
   #att-body .table th, #att-body .table td { padding: 8px 6px; }
