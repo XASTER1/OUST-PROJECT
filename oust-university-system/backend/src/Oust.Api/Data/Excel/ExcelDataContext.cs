@@ -179,6 +179,8 @@ public sealed class ExcelDataContext
         LoadTable(ChatRooms);
         LoadTable(ChatMessages);
         LoadTable(Attendance);
+        LoadTable(Exams);
+        LoadTable(Rooms);
         LoadTable(Data);
         LoadTable(LoginSessions);
     }
@@ -450,7 +452,8 @@ public sealed class ExcelDataContext
                     || Faculties.IsDirty || Levels.IsDirty || Users.IsDirty || Courses.IsDirty
                     || GradeComponents.IsDirty || Lectures.IsDirty || Sections.IsDirty || Enrollments.IsDirty
                     || GradeEntries.IsDirty || ChatRooms.IsDirty || ChatMessages.IsDirty
-                    || Attendance.IsDirty || Data.IsDirty || LoginSessions.IsDirty;
+                    || Attendance.IsDirty || Exams.IsDirty || Rooms.IsDirty
+                    || Data.IsDirty || LoginSessions.IsDirty;
             }
         }
     }
@@ -464,6 +467,7 @@ public sealed class ExcelDataContext
                 || Faculties.IsDirty || Levels.IsDirty || Users.IsDirty || Courses.IsDirty
                 || GradeComponents.IsDirty || Lectures.IsDirty || Sections.IsDirty || Enrollments.IsDirty
                 || GradeEntries.IsDirty || ChatRooms.IsDirty || ChatMessages.IsDirty
+                || Attendance.IsDirty || Exams.IsDirty || Rooms.IsDirty
                 || Data.IsDirty || LoginSessions.IsDirty;
 
             if (!anyDirty) return 0;
@@ -486,6 +490,8 @@ public sealed class ExcelDataContext
             written += Dirty(ChatRooms);
             written += Dirty(ChatMessages);
             written += Dirty(Attendance);
+            written += Dirty(Exams);
+            written += Dirty(Rooms);
             written += Dirty(Data);
             written += Dirty(LoginSessions);
 
@@ -511,6 +517,8 @@ public sealed class ExcelDataContext
                     AddPayload(payloads, ChatRooms);
                     AddPayload(payloads, ChatMessages);
                     AddPayload(payloads, Attendance);
+                    AddPayload(payloads, Exams);
+                    AddPayload(payloads, Rooms);
                     AddPayload(payloads, Data);
                     AddPayload(payloads, LoginSessions);
                     payloads.AddRange(_extraSheets);
@@ -558,6 +566,8 @@ public sealed class ExcelDataContext
         ChatRooms.MarkSaved();
         ChatMessages.MarkSaved();
         Attendance.MarkSaved();
+        Exams.MarkSaved();
+        Rooms.MarkSaved();
         Data.MarkSaved();
         LoginSessions.MarkSaved();
     }

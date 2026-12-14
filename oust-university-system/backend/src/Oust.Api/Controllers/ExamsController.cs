@@ -18,6 +18,9 @@ public class ExamsController : ControllerBase
 {
     private readonly ExcelDataContext _db;
 
+    /// <summary>أقصى سعة مسموحة لأي قاعة — الحد لمصلحة منع الغش، ومينفعش أي قاعة تعدّيه.</summary>
+    public const int MaxRoomCapacity = 100;
+
     public ExamsController(ExcelDataContext db) => _db = db;
 
     /// <summary>امتحانات الطالب: كليته وفرقته، من المقررات المسجّلة فعلاً.</summary>
@@ -96,7 +99,7 @@ public class ExamsController : ControllerBase
             {
                 var os = TimeSpan.TryParse(other.StartTime, out var osv) ? osv : TimeSpan.Zero;
                 var oe = TimeSpan.TryParse(other.EndTime, out var oev) ? oev : TimeSpan.Zero;
-                if (s1 < oe && os < e1 && !string.IsNullOrWhiteSpace(other.Room)) busy.Add(other.Room.Trim());
+                if (s1 < oe && os < e1) busy.AddRange(SplitRooms(other.Room));
             }
             busy = busy.Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(r => r).ToList();
         }
@@ -114,10 +117,31 @@ public class ExamsController : ControllerBase
         });
     }
 
+    /// <summary>الامتحان ممكن يتحجز في أكتر من قاعة (فرقة 450 طالب = 9 قاعات على 50).</summary>
+    private static List<string> SplitRooms(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return new List<string>();
+        return raw.Split(new[] { ',', '،' }, StringSplitOptions.RemoveEmptyEntries)
+            .Select(r => r.Trim())
+            .Where(r => r.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
     /// <summary>زرع قاعات النظام مرة واحدة من بيانات الجدول (اسم + كلية + سعة).</summary>
     private void EnsureRoomsSeeded()
     {
-        if (_db.Rooms.Any()) return;
+        if (_db.Rooms.Any())
+        {
+            // أي قاعة اتزرعت قبل الحد ده بتتظبط عليه.
+            var over = _db.Rooms.Where(r => r.Capacity > MaxRoomCapacity).ToList();
+            if (over.Count > 0)
+            {
+                foreach (var room in over) { room.Capacity = MaxRoomCapacity; _db.Rooms.Update(room); }
+                _db.SaveChanges();
+            }
+            return;
+        }
 
         var courseFaculty = _db.Courses.ToDictionary(c => c.Id, c => (int?)c.FacultyId);
         var usage = new Dictionary<string, Dictionary<int, int>>(StringComparer.OrdinalIgnoreCase);
@@ -154,14 +178,58 @@ public class ExamsController : ControllerBase
             {
                 Name = pair.Key,
                 FacultyId = dominant,
-                Capacity = Math.Max(50, observed)
+                Capacity = Math.Min(MaxRoomCapacity, Math.Max(50, observed))
             });
         }
 
         if (_db.Rooms.Any()) _db.SaveChanges();
     }
 
-    /// <summary>إضافة امتحان    /// <summary>إضافة امتحان — بيتحقق من تعارض الفرقة وتعارض القاعة قبل الحفظ.</summary>
+    /// <summary>إضافة امتحان — بيتحقق من تعارض الفرقة وتعارض القاعة قبل الحفظ.</summary>
+    /// <summary>
+    /// حاسبة السعة: لفرقة معيّنة — عدد الطلبة، وعدد القاعات المطلوبة على 50 وعلى 100،
+    /// وعدد القاعات الفاضية فعلًا في الفترة المختارة.
+    /// </summary>
+    [HttpGet("capacity")]
+    [Authorize(Roles = "Admin")]
+    public IActionResult Capacity([FromQuery] int facultyId, [FromQuery] int level,
+        [FromQuery] string? date, [FromQuery] string? start, [FromQuery] string? end)
+    {
+        var courses = _db.Courses.Where(c => c.FacultyId == facultyId && c.LevelNumber == level).Select(c => c.Id).ToList();
+        var students = _db.Sections.Where(sec => courses.Contains(sec.CourseId))
+            .SelectMany(sec => sec.Enrollments).Select(e => e.StudentId).Distinct().Count();
+
+        EnsureRoomsSeeded();
+        var facultyRooms = _db.Rooms.Where(r => r.FacultyId == facultyId).ToList();
+
+        var roomsAt50 = (int)Math.Ceiling(students / 50.0);
+        var roomsAt100 = (int)Math.Ceiling(students / 100.0);
+
+        var free = facultyRooms.Count;
+        var filtered = false;
+        if (!string.IsNullOrWhiteSpace(date) && !string.IsNullOrWhiteSpace(start) && !string.IsNullOrWhiteSpace(end)
+            && DateTime.TryParseExact((date ?? "").Trim(), new[] { "dd/MM/yyyy", "d/M/yyyy", "yyyy-MM-dd" },
+                   CultureInfo.InvariantCulture, DateTimeStyles.None, out var day)
+            && TimeSpan.TryParse(start, out var s1) && TimeSpan.TryParse(end, out var e1) && e1 > s1)
+        {
+            filtered = true;
+            var busy = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var other in _db.Exams.Where(x => x.ExamDate.Date == day.Date).ToList())
+            {
+                var os = TimeSpan.TryParse(other.StartTime, out var osv) ? osv : TimeSpan.Zero;
+                var oe = TimeSpan.TryParse(other.EndTime, out var oev) ? oev : TimeSpan.Zero;
+                if (s1 < oe && os < e1) foreach (var rn in SplitRooms(other.Room)) busy.Add(rn);
+            }
+            free = facultyRooms.Count(r => !busy.Contains(r.Name));
+        }
+
+        return Ok(new
+        {
+            facultyId, level, students, roomsAt50, roomsAt100,
+            roomsFree = free, roomsTotal = facultyRooms.Count, filtered, maxCapacity = MaxRoomCapacity
+        });
+    }
+
     [HttpPost]
     [Authorize(Roles = "Admin")]
     public IActionResult Create([FromBody] ExamInput input)
@@ -179,7 +247,7 @@ public class ExamsController : ControllerBase
             ExamDate = parsed.Value.Date,
             StartTime = parsed.Value.Start,
             EndTime = parsed.Value.End,
-            Room = (input.Room ?? string.Empty).Trim()
+            Room = parsed.Value.Rooms
         };
 
         _db.Exams.Add(exam);
@@ -285,7 +353,7 @@ public class ExamsController : ControllerBase
         _ => type.ToString()
     };
 
-    private (ExamType Type, DateTime Date, string Start, string End)? Validate(ExamInput input, out string error, out object? clash)
+    private (ExamType Type, DateTime Date, string Start, string End, string Rooms)? Validate(ExamInput input, out string error, out object? clash)
     {
         error = string.Empty;
         clash = null;
@@ -331,24 +399,38 @@ public class ExamsController : ControllerBase
             return null;
         }
 
-        var roomName = (input.Room ?? string.Empty).Trim();
-        if (roomName.Length == 0) { error = "القاعة مطلوبة."; return null; }
+        var roomNames = SplitRooms(input.Room);
+        if (input.Rooms != null && input.Rooms.Count > 0)
+            roomNames = SplitRooms(string.Join(",", input.Rooms.Where(r => !string.IsNullOrWhiteSpace(r))));
+        if (roomNames.Count == 0) { error = "القاعة مطلوبة."; return null; }
         EnsureRoomsSeeded();
-        var room = _db.Rooms.FirstOrDefault(r => r.Name == roomName);
-        if (room == null)
+        var totalCapacity = 0;
+        foreach (var roomName in roomNames)
         {
-            error = "القاعة " + roomName + " مش موجودة في قاعات النظام.";
-            return null;
+            var room = _db.Rooms.FirstOrDefault(r => r.Name == roomName);
+            if (room == null)
+            {
+                error = "القاعة " + roomName + " مش موجودة في قاعات النظام.";
+                return null;
+            }
+            if (room.FacultyId.HasValue && room.FacultyId.Value != input.FacultyId)
+            {
+                var facName = _db.Faculties.FirstOrDefault(f => f.Id == room.FacultyId.Value)?.NameAr ?? ("كلية " + room.FacultyId);
+                error = "القاعة " + roomName + " تابعة لـ" + facName + ".";
+                return null;
+            }
+            if (room.Capacity > MaxRoomCapacity)
+            {
+                error = "سعة القاعة " + roomName + " أكبر من الحد المسموح (" + MaxRoomCapacity + " طالب).";
+                return null;
+            }
+            totalCapacity += room.Capacity;
         }
-        if (room.FacultyId.HasValue && room.FacultyId.Value != input.FacultyId)
+        if (scopeStudents > totalCapacity)
         {
-            var facName = _db.Faculties.FirstOrDefault(f => f.Id == room.FacultyId.Value)?.NameAr ?? ("كلية " + room.FacultyId);
-            error = "القاعة " + roomName + " تابعة لـ" + facName + ".";
-            return null;
-        }
-        if (scopeStudents > room.Capacity)
-        {
-            error = "سعة القاعة " + roomName + " هي " + room.Capacity + " طالب، والمقرر فيه " + scopeStudents + " طالب. اختر قاعة أكبر.";
+            error = roomNames.Count == 1
+                ? "سعة القاعة " + roomNames[0] + " هي " + totalCapacity + " طالب، والمقرر فيه " + scopeStudents + " طالب. اختر قاعات أكتر."
+                : "سعة القاعات المختارة " + totalCapacity + " طالب، والمقرر فيه " + scopeStudents + " طالب. اختر قاعات أكتر.";
             return null;
         }
 
@@ -371,17 +453,18 @@ public class ExamsController : ControllerBase
                 return null;
             }
 
-            if (!string.IsNullOrWhiteSpace(input.Room) &&
-                string.Equals(other.Room?.Trim(), input.Room.Trim(), StringComparison.OrdinalIgnoreCase))
+            var otherRooms = SplitRooms(other.Room);
+            var taken = roomNames.FirstOrDefault(rn => otherRooms.Contains(rn, StringComparer.OrdinalIgnoreCase));
+            if (taken != null)
             {
                 var oc = _db.Courses.FirstOrDefault(c => c.Id == other.CourseId);
-                error = $"القاعة {input.Room} محجوزة في نفس الوقت لـ{oc?.Code} ({other.StartTime}-{other.EndTime}).";
+                error = $"القاعة {taken} محجوزة في نفس الوقت لـ{oc?.Code} ({other.StartTime}-{other.EndTime}).";
                 clash = new { kind = "room", examId = other.Id, courseCode = oc?.Code, startTime = other.StartTime, endTime = other.EndTime };
                 return null;
             }
         }
 
-        return (type, date.Date, s.ToString(@"hh\:mm"), e2.ToString(@"hh\:mm"));
+        return (type, date.Date, s.ToString(@"hh\:mm"), e2.ToString(@"hh\:mm"), string.Join(", ", roomNames));
     }
 }
 
@@ -396,6 +479,7 @@ public class ExamInput
     public string StartTime { get; set; } = string.Empty;
     public string EndTime { get; set; } = string.Empty;
     public string Room { get; set; } = string.Empty;
+    public List<string>? Rooms { get; set; }
 }
 
 public class ExamDto
