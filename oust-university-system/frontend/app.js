@@ -113,7 +113,7 @@
       { id: 'grades', label: 'درجاتي', icon: 'chart' },
       { id: 'advisor', label: 'المستشار الذكي', icon: 'bot' },
       { id: 'attendance', label: 'الحضور والغياب', icon: 'calendar' },
-      { id: 'warnings', label: 'الإنذارات', icon: 'alert' },
+      { id: 'warnings', label: 'الإنذارات والرسوم', icon: 'alert' },
       { id: 'chat', label: 'شات الطلاب', icon: 'chat' },
       { id: 'profile', label: 'حسابي', icon: 'user' }
     ],
@@ -122,7 +122,7 @@
       { id: 'courses', label: 'مقرراتي', icon: 'book' },
       { id: 'grades', label: 'رصد الدرجات', icon: 'chart' },
       { id: 'advisor', label: 'المستشار الذكي', icon: 'bot' },
-      { id: 'warn', label: 'إنذار طالب', icon: 'alert' },
+      { id: 'warn', label: 'إنذار أكاديمي', icon: 'alert' },
       { id: 'attendance', label: 'حضور المحاضرات', icon: 'calendar' },
       { id: 'chat', label: 'رومات الكلية', icon: 'chat' },
       { id: 'profile', label: 'حسابي', icon: 'user' }
@@ -132,7 +132,7 @@
       { id: 'courses', label: 'المقررات', icon: 'book' },
       { id: 'grades', label: 'رصد درجات Section', icon: 'chart' },
       { id: 'advisor', label: 'المستشار الذكي', icon: 'bot' },
-      { id: 'warn', label: 'إنذار طالب', icon: 'alert' },
+      { id: 'warn', label: 'إنذار أكاديمي', icon: 'alert' },
       { id: 'attendance', label: 'حضور Sections', icon: 'calendar' },
       { id: 'chat', label: 'رومات الكلية', icon: 'chat' },
       { id: 'profile', label: 'حسابي', icon: 'user' }
@@ -142,7 +142,7 @@
       { id: 'faculties', label: 'الكليات والفرق', icon: 'building' },
       { id: 'users', label: 'إدارة الحسابات', icon: 'users' },
       { id: 'fees', label: 'المصاريف الدراسية', icon: 'chart' },
-      { id: 'warn', label: 'إنذار طالب', icon: 'alert' },
+      { id: 'warn', label: 'إنذار أكاديمي', icon: 'alert' },
       { id: 'courses', label: 'المقررات', icon: 'book' },
       { id: 'exams', label: 'الامتحانات', icon: 'calendar' },
       { id: 'chat', label: 'الرومات', icon: 'chat' },
