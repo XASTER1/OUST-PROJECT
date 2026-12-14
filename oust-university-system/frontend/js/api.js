@@ -79,6 +79,15 @@
       return parse.then(function (payload) {
         if (!res.ok) {
           var msg = (payload && (payload.message || payload.title || payload.error)) || ('HTTP ' + res.status);
+          /* 401 من الخادم معناه الجلسة اتقفلت (خروج أو الحساب اتفتح في مكان تاني).
+             بنمسح التوكن وبنبلّغ الواجهة برسالة واضحة بدل ما الصفحة تفضل مفتوحة بلا فايدة. */
+          if (res.status === 401 && payload && payload.code) {
+            token = null; currentUser = null;
+            try { localStorage.removeItem(TOKEN_KEY); } catch (e) { /* ignore */ }
+            try {
+              global.dispatchEvent(new CustomEvent('oust:sessionended', { detail: { code: payload.code, message: msg } }));
+            } catch (e) { /* ignore */ }
+          }
           throw fail(msg, res.status);
         }
         return payload;

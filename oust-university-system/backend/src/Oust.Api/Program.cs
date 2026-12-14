@@ -81,8 +81,26 @@ builder.Services
                 if (string.IsNullOrEmpty(jti)) return Task.CompletedTask;
                 var sessions = context.HttpContext.RequestServices.GetRequiredService<LoginSessionService>();
                 if (!sessions.IsActive(jti))
+                {
+                    // الجلسة اتقفلت: يا إما خروج، يا إما الحساب اتفتح في مكان تاني.
+                    context.HttpContext.Items["session_closed"] = sessions.WasReplaced(jti) ? "replaced" : "closed";
                     context.Fail("الجلسة اتقفلت — سجّل الدخول تاني.");
+                }
                 return Task.CompletedTask;
+            },
+            // رد واضح للواجهة: 401 مع كود يفرّق بين «الحساب اتفتح في مكان تاني» و«الجلسة انتهت».
+            OnChallenge = context =>
+            {
+                if (context.AuthenticateFailure == null) return Task.CompletedTask;
+                context.HandleResponse();
+                var reason = context.HttpContext.Items["session_closed"] as string ?? "unauthorized";
+                var message = reason == "replaced"
+                    ? "تم فتح حسابك من مكان تاني، فالجلسة دي اتقفلت. سجّل الدخول تاني."
+                    : "الجلسة انتهت. سجّل الدخول تاني.";
+                context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                context.Response.ContentType = "application/json; charset=utf-8";
+                return context.Response.WriteAsync(
+                    System.Text.Json.JsonSerializer.Serialize(new { message, code = reason }));
             },
             OnMessageReceived = context =>
             {

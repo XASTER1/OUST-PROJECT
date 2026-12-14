@@ -198,6 +198,19 @@
     el.hidden = !msg;
   }
 
+  /* الجلسة اتقفلت من السيرفر (خروج، أو الحساب اتفتح في مكان تاني):
+     بنرجّع المستخدم لشاشة الدخول وبنقوله السبب بالظبط. */
+  window.addEventListener('oust:sessionended', function (e) {
+    state.user = null;
+    resetSessionState();
+    var appView = document.getElementById('app-view');
+    var loginView = document.getElementById('login-view');
+    if (appView) appView.classList.add('hidden');
+    if (loginView) loginView.classList.remove('hidden');
+    location.hash = '';
+    showLoginError((e && e.detail && e.detail.message) || 'الجلسة انتهت. سجّل الدخول تاني.');
+  });
+
   function doLogin(username, password) {
     showLoginError('');
     var btn = document.getElementById('login-submit');
