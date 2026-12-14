@@ -228,6 +228,25 @@ public class AdminController : ControllerBase
             }
         }
 
+        // غرف كلية الحاسبات (FacultyId = 2): الأكواد الحقيقية من جدول المستوى الثاني
+        // اللي المستخدم بعته (Level 2 Schedule)، وبعدها أكواد مولّدة بنفس القاعدة
+        // C{building}-{floor}{room}. الحرف B معناه «بدروم» وبيفضل حرف زي ما هو (C2-B05).
+        var realRooms = new[]
+        {
+            "C2-002", "C2-004", "C2-005", "C2-006", "C2-101", "C2-102", "C2-103", "C2-104",
+            "C2-105", "C2-204", "C2-205", "C2-B05", "C3-001", "C3-008", "C3-101", "C3-106",
+            "C3-108", "C3-201", "C3-206"
+        };
+        var computersFacultyId = _db.Faculties.Items
+            .Where(f => string.Equals(f.Code, "CS", StringComparison.OrdinalIgnoreCase))
+            .Select(f => (int?)f.Id)
+            .FirstOrDefault();
+        var sectionRoomPool = new List<string>(realRooms);
+        foreach (var building in new[] { "C1", "C2", "C3" })
+            foreach (var floor in new[] { "0", "1", "2" })
+                for (var n = 1; n <= 12; n++)
+                    sectionRoomPool.Add($"{building}-{floor}{n:00}");
+
         var rotation = 0;
         var unplaced = 0;
         foreach (var section in sections.OrderBy(s => s.CourseId).ThenBy(s => s.Id))
@@ -252,6 +271,17 @@ public class AdminController : ControllerBase
             }
 
             if (!placed) { unplaced++; continue; }
+
+            // غرف كلية الحاسبات: كود من المجموعة الحقيقية الأول، وبعدها المولّد، بشرط تكون فاضية في نفس الوقت.
+            if (computersFacultyId.HasValue && section.Course?.FacultyId == computersFacultyId.Value)
+            {
+                foreach (var candidate in sectionRoomPool)
+                {
+                    if (roomBusy.Contains($"{candidate}|{section.Day}|{section.StartTime}")) continue;
+                    section.Room = candidate;
+                    break;
+                }
+            }
 
             roomBusy.Add($"{section.Room}|{section.Day}|{section.StartTime}");
             foreach (var studentId in students)
