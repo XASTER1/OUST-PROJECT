@@ -132,9 +132,14 @@ public class DashboardController : ControllerBase
             ? _db.Lectures.Where(l => l.DoctorId == staff.Id).OrderBy(l => l.Id).ToList()
             : _db.Lectures.Where(l => l.Sections.Any(s => s.TaId == staff.Id)).OrderBy(l => l.Id).ToList();
 
-        var sections = isDoctor
-            ? lectures.SelectMany(l => l.Sections).ToList()
-            : _db.Sections.Where(s => s.TaId == staff.Id).OrderBy(s => s.Id).ToList();
+        // نفس مجموعة /api/sections/mine بالحرف: الدكتور بيشوف سكاشن محاضراته،
+        // والمعيد بيشوف سكاشنه، والاتنين من غير السكاشن اللي من غير مقرر.
+        // كده رقم «Sections المسندة» على اللوحة بيساوي عدد السكاشن في شاشة السكاشن.
+        var sections = (isDoctor
+            ? lectures.SelectMany(l => l.Sections)
+            : _db.Sections.Where(s => s.TaId == staff.Id).OrderBy(s => s.Id))
+            .Where(s => s.Course != null)
+            .ToList();
 
         var studentCount = sections.SelectMany(s => s.Enrollments).Select(e => e.StudentId).Distinct().Count();
         var courseCount = lectures.Select(l => l.CourseId).Distinct().Count();
@@ -146,6 +151,16 @@ public class DashboardController : ControllerBase
             Value = isDoctor ? lectures.Count : sections.Count,
             Foot = isDoctor ? "دكتور المادة" : "معيد Section"
         });
+        if (isDoctor)
+        {
+            // الدكتور بيسأل عن السكاشن اللي تحت محاضراته، مش المحاضرات بس.
+            dashboard.Stats.Add(new StatDto
+            {
+                Label = "Sections المسندة",
+                Value = sections.Count,
+                Foot = "تحت محاضراتك"
+            });
+        }
         dashboard.Stats.Add(new StatDto { Label = "عدد الطلاب", Value = studentCount, Foot = isDoctor ? "في Sections محاضراتك" : "في Sections" });
         dashboard.Stats.Add(new StatDto { Label = "المقررات", Value = courseCount, Foot = "مقررات الترم" });
         dashboard.Stats.Add(new StatDto { Label = "رومات الكلية", Value = rooms, Foot = "متاحة للمحادثة" });
