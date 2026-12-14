@@ -204,8 +204,20 @@ public class AdminController : ControllerBase
     [HttpPost("sections/regenerate")]
     public IActionResult RegenerateSections([FromQuery] bool apply = false)
     {
+        var before = GC.GetTotalMemory(forceFullCollection: true);
         var result = SectionPlanner.Regenerate(_db, apply);
-        return Ok(result);
+        var after = GC.GetTotalMemory(forceFullCollection: true);
+        return Ok(new
+        {
+            result,
+            memory = new
+            {
+                beforeMb = Math.Round(before / 1024d / 1024d, 1),
+                afterMb = Math.Round(after / 1024d / 1024d, 1)
+            },
+            saveError = _db.LastSaveError,
+            lastSavedAt = _db.LastSavedAt
+        });
     }
 
     /// <summary>حذف رسالة شات واحدة — للإدارة فقط، وبيمسحها من الكاش كمان عشان تختفي فورًا.</summary>
