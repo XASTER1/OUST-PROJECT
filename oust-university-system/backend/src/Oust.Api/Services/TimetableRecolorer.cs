@@ -212,65 +212,95 @@ public static class TimetableRecolorer
                 for (var j = i + 1; j < list.Count; j++) Link(list[i], list[j]);
         }
 
+        // كل فرقة بتتوزّع على 3 أيام بس: أيام محاضراتها + أيام تانية لحد 3.
+        // كده أي طالب (كل مقرراته في فرقته) بيبقى عنده يومين فاضيين على الأقل.
         var color = new Dictionary<int, (string Day, int Slot)>();
-        var uncolored = new HashSet<int>(sections.Select(s => s.Id));
+        var dayLoad = new Dictionary<(int Faculty, string Day), int>();
+        var byLevel = sections
+            .GroupBy(s => coursesById.TryGetValue(s.CourseId, out var c) ? (Faculty: c.FacultyId, Level: c.LevelNumber) : (Faculty: 0, Level: 0))
+            .OrderBy(g => g.Key.Faculty).ThenBy(g => g.Key.Level);
 
-        while (uncolored.Count > 0)
+        foreach (var level in byLevel)
         {
-            var node = uncolored
-                .OrderByDescending(n => adjacency[n].Count(a => color.ContainsKey(a)))
-                .ThenByDescending(n => adjacency[n].Count)
-                .First();
+            var ids = level.Select(s => s.Id).ToList();
+            var window = new HashSet<string>(
+                ids.Select(id => lectureSlotOfSection[id]).Where(x => x.Item2 >= 0).Select(x => x.Item1));
 
-            var taken = adjacency[node].Where(color.ContainsKey).Select(a => color[a]).ToHashSet();
-            var ta = sectionsById[node].TaId;
-            var busyTa = taBusy.TryGetValue(ta, out var set2) ? set2 : new HashSet<(string, int)>();
-            var room = sectionsById[node].Room;
-            var students = studentsOfSection.TryGetValue(node, out var list2) ? list2 : new List<int>();
-            var blocked = forbidden[node];
-
-            (string Day, int Slot)? best = null;
-            var bestCost = int.MaxValue;
-            var bestOrder = int.MaxValue;
-            for (var di = 0; di < Days.Length; di++)
+            // الأيام الزيادة: أقل الأيام ازدحامًا في نفس الكلية، عشان القاعات ما تتزاحمش.
+            foreach (var day in Days
+                .Where(d => !window.Contains(d))
+                .OrderBy(d => dayLoad.TryGetValue((level.Key.Faculty, d), out var n) ? n : 0)
+                .ThenBy(d => Array.IndexOf(Days, d)))
             {
-                for (var si = 0; si < Slots.Length; si++)
-                {
-                    var candidate = (Days[di], si);
-                    if (blocked.Contains(candidate)) continue;
-                    if (taken.Contains(candidate)) continue;
-                    if (busyTa.Contains(candidate)) continue;
-                    if (roomBusy.Contains((room, candidate.Item1, candidate.Item2))) continue;
+                if (window.Count >= 3) break;
+                window.Add(day);
+            }
 
-                    // التكلفة: كام طالب من السكشن ده هيبقى عنده حصة تانية في نفس اليوم.
-                    var cost = students.Count(st => studentDays.TryGetValue(st, out var d) && d.Contains(candidate.Item1));
-                    var order = di * Slots.Length + si;
-                    if (cost < bestCost || (cost == bestCost && order < bestOrder))
+            var uncolored = new HashSet<int>(ids);
+            while (uncolored.Count > 0)
+            {
+                var node = uncolored
+                    .OrderByDescending(n => adjacency[n].Count(a => color.ContainsKey(a)))
+                    .ThenByDescending(n => adjacency[n].Count)
+                    .First();
+
+                var taken = adjacency[node].Where(color.ContainsKey).Select(a => color[a]).ToHashSet();
+                var ta = sectionsById[node].TaId;
+                var busyTa = taBusy.TryGetValue(ta, out var set2) ? set2 : new HashSet<(string, int)>();
+                var room = sectionsById[node].Room;
+                var students = studentsOfSection.TryGetValue(node, out var list2) ? list2 : new List<int>();
+                var blocked = forbidden[node];
+
+                (string Day, int Slot)? best = null;
+                var bestCost = int.MaxValue;
+                var bestOrder = int.MaxValue;
+                // الأول جوه أيام الفرقة (3 أيام)، ولو مفيش مكان بنوسّع لكل الأيام عشان التعارض يفضل صفر.
+                for (var pass = 0; pass < 2 && best is null; pass++)
+                {
+                    for (var di = 0; di < Days.Length; di++)
                     {
-                        bestCost = cost;
-                        bestOrder = order;
-                        best = candidate;
+                        if (pass == 0 && !window.Contains(Days[di])) continue;
+                        for (var si = 0; si < Slots.Length; si++)
+                        {
+                            var candidate = (Days[di], si);
+                            if (blocked.Contains(candidate)) continue;
+                            if (taken.Contains(candidate)) continue;
+                            if (busyTa.Contains(candidate)) continue;
+                            if (roomBusy.Contains((room, candidate.Item1, candidate.Item2))) continue;
+
+                            // التكلفة: كام طالب من السكشن ده هيبقى عنده حصة تانية في نفس اليوم.
+                            var cost = students.Count(st => studentDays.TryGetValue(st, out var d) && d.Contains(candidate.Item1));
+                            var order = di * Slots.Length + si;
+                            if (cost < bestCost || (cost == bestCost && order < bestOrder))
+                            {
+                                bestCost = cost;
+                                bestOrder = order;
+                                best = candidate;
+                            }
+                        }
                     }
                 }
-            }
 
-            if (best is null)
-            {
-                unplaced++;
+                if (best is null)
+                {
+                    unplaced++;
+                    uncolored.Remove(node);
+                    continue;
+                }
+
+                color[node] = best.Value;
+                var loadKey = (level.Key.Faculty, best.Value.Item1);
+                dayLoad[loadKey] = dayLoad.TryGetValue(loadKey, out var ln) ? ln + 1 : 1;
+                if (!taBusy.TryGetValue(ta, out var set3)) taBusy[ta] = set3 = new HashSet<(string, int)>();
+                set3.Add(best.Value);
+                roomBusy.Add((room, best.Value.Item1, best.Value.Item2));
+                foreach (var st in students)
+                {
+                    if (!studentDays.TryGetValue(st, out var d)) studentDays[st] = d = new HashSet<string>();
+                    d.Add(best.Value.Item1);
+                }
                 uncolored.Remove(node);
-                continue;
             }
-
-            color[node] = best.Value;
-            if (!taBusy.TryGetValue(ta, out var set3)) taBusy[ta] = set3 = new HashSet<(string, int)>();
-            set3.Add(best.Value);
-            roomBusy.Add((room, best.Value.Item1, best.Value.Item2));
-            foreach (var st in students)
-            {
-                if (!studentDays.TryGetValue(st, out var d)) studentDays[st] = d = new HashSet<string>();
-                d.Add(best.Value.Item1);
-            }
-            uncolored.Remove(node);
         }
 
         foreach (var (id, slot) in color)
