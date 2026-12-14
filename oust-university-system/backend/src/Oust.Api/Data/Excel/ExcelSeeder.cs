@@ -213,7 +213,8 @@ public static class ExcelSeeder
 
                 for (var k = 0; k < 2; k++)
                 {
-                    var sectionSlot = combos[sectionBlockStart + ((2 * index + k + levelNumber) % 10)];
+                    // السكاشن كانت كلها بتقع في الأربع والخميس (فهرس 20..29). خليها تلف على الأسبوع كله.
+                    var sectionSlot = combos[(sectionBlockStart + 2 * index + k + levelNumber * 3) % combos.Count];
                     db.Sections.Add(new Section
                     {
                         CourseId = course.Id,

@@ -190,6 +190,86 @@ public class AdminController : ControllerBase
     }
 
     /// <summary>تغيير اسم مستخدم موجود (دكتور/معيد/طالب) — الـid بيفضل زي ما هو فكل الإسنادات تفضل صحيحة.</summary>
+    /// <summary>
+    /// إعادة توزيع أيام ومواعيد السكاشن على الأسبوع (الأحد..الخميس) من غير ما نلمس أي سكشن أو تسجيل:
+    /// الـId بيفضل زي ما هو، فالحضور والدرجات والتسجيلات كلها فاضلة على نفس السكشن.
+    /// الشروط: مفيش قاعة محجوزة مرتين في نفس الوقت، ومفيش طالب عنده سكشنين أو سكشن ومحاضرة في نفس الوقت.
+    /// </summary>
+    [HttpPost("sections/redistribute-days")]
+    public async Task<IActionResult> RedistributeSectionDays()
+    {
+        var days = new[] { "الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس" };
+        var slots = new[]
+        {
+            ("08:00", "09:30"), ("09:30", "11:00"), ("11:00", "12:30"),
+            ("12:30", "14:00"), ("14:00", "15:30"), ("15:30", "17:00")
+        };
+
+        var sections = _db.Sections.Items.ToList();
+        var lectures = _db.Lectures.Items.ToDictionary(l => l.Id);
+        var studentsBySection = _db.Enrollments.Items
+            .GroupBy(e => e.SectionId)
+            .ToDictionary(g => g.Key, g => g.Select(e => e.StudentId).Distinct().ToList());
+
+        var before = sections.GroupBy(s => s.Day).ToDictionary(g => g.Key, g => g.Count());
+
+        var roomBusy = new HashSet<string>();
+        var studentBusy = new HashSet<string>();
+        foreach (var lecture in lectures.Values)
+            roomBusy.Add($"{lecture.Room}|{lecture.Day}|{lecture.StartTime}");
+
+        foreach (var section in sections)
+        {
+            if (lectures.TryGetValue(section.LectureId, out var lecture)
+                && studentsBySection.TryGetValue(section.Id, out var students))
+            {
+                foreach (var studentId in students)
+                    studentBusy.Add($"{studentId}|{lecture.Day}|{lecture.StartTime}");
+            }
+        }
+
+        var rotation = 0;
+        var unplaced = 0;
+        foreach (var section in sections.OrderBy(s => s.CourseId).ThenBy(s => s.Id))
+        {
+            var students = studentsBySection.TryGetValue(section.Id, out var list) ? list : new List<int>();
+            var placed = false;
+
+            for (var attempt = 0; attempt < days.Length * slots.Length; attempt++)
+            {
+                var index = (rotation + attempt) % (days.Length * slots.Length);
+                var day = days[index / slots.Length];
+                var slot = slots[index % slots.Length];
+                if (roomBusy.Contains($"{section.Room}|{day}|{slot.Item1}")) continue;
+                if (students.Any(id => studentBusy.Contains($"{id}|{day}|{slot.Item1}"))) continue;
+
+                section.Day = day;
+                section.StartTime = slot.Item1;
+                section.EndTime = slot.Item2;
+                rotation = index + 1;
+                placed = true;
+                break;
+            }
+
+            if (!placed) { unplaced++; continue; }
+
+            roomBusy.Add($"{section.Room}|{section.Day}|{section.StartTime}");
+            foreach (var studentId in students)
+                studentBusy.Add($"{studentId}|{section.Day}|{section.StartTime}");
+        }
+
+        await _db.SaveChangesAsync();
+
+        var after = _db.Sections.Items.GroupBy(s => s.Day).ToDictionary(g => g.Key, g => g.Count());
+        return Ok(new
+        {
+            sections = sections.Count,
+            unplaced,
+            before = days.Select(d => new { day = d, count = before.TryGetValue(d, out var c) ? c : 0 }),
+            after = days.Select(d => new { day = d, count = after.TryGetValue(d, out var c) ? c : 0 })
+        });
+    }
+
     [HttpPost("users/{id:int}/name")]
     public async Task<IActionResult> RenameUser(int id, [FromBody] RenameUserRequest request)
     {
