@@ -173,10 +173,11 @@
 
   function setModeBadge(mode) {
     var badge = document.getElementById('mode-badge');
+    if (!badge) return;
     var pill = document.getElementById('mode-pill');
     if (mode === 'api' && Api.offline) {
-      badge.className = 'badge badge-amber';
-      badge.textContent = 'جارٍ التحميل…';
+      badge.className = 'badge badge-red';
+      badge.textContent = 'تعذّر الاتصال بالخادم';
       if (pill) { pill.className = 'pill demo'; pill.textContent = 'اتصال'; }
       return;
     }
@@ -1492,13 +1493,23 @@
     return { code: code, pass: pass, view: params.get('view') };
   }
 
+  function logBootError(where, err) {
+    try { console.error('[boot] ' + where, err); } catch (e) { /* مفيش حاجة نقدر نعملها */ }
+  }
+
+  /* بينفّذ خطوة تشغيل؛ لو رمت خطأ بيتسجل والباقي بيكمل. */
+  function safe(where, fn) {
+    try { fn(); } catch (err) { logBootError(where, err); }
+  }
+
+  window.addEventListener('error', function (e) { logBootError('window', e.error || e.message); });
+  window.addEventListener('unhandledrejection', function (e) { logBootError('promise', e.reason); });
+
   function init() {
     modalRoot = document.getElementById('modal-root');
-    var cfg = Api.config;
-    document.getElementById('api-base').value = cfg.base;
-    document.getElementById('mode-select').value = cfg.mode;
-    wireLogin();
-    wireShell();
+    // كل خطوة في التشغيل لوحدها: أي واحدة تفشل بتتسجل والباقي بيكمل.
+    safe('wireLogin', wireLogin);
+    safe('wireShell', wireShell);
 
     /* ?api=http://localhost:5080 — ربط سريع بخادم من الرابط */
     var apiParam = new URLSearchParams(location.search).get('api');
@@ -1506,7 +1517,8 @@
 
     Api.init().then(function (mode) {
       setModeBadge(mode);
-      document.getElementById('demo-hint').hidden = mode === 'api';
+      var hint = document.getElementById('demo-hint');
+      if (hint) hint.hidden = mode === 'api';
       return Api.restore();
     }).then(function (user) {
       if (user) { enterApp(user); return; }
@@ -1517,9 +1529,16 @@
           if (auto.view) navigate(auto.view, {}, true);
         }).catch(function () { /* تجاهل: المستخدم يدخل يدوي */ });
       }
-    }).catch(function () {
-      setModeBadge('demo');
+    }).catch(function (err) {
+      logBootError('boot', err);
+      setModeBadge(Api.offline ? 'api' : 'demo');
     });
+
+    // أمان أخير: لو الشارة فضلت على «جارٍ التحميل…» لأي سبب، بتستقر بعد 8 ثواني.
+    setTimeout(function () {
+      var badge = document.getElementById('mode-badge');
+      if (badge && /جارٍ التحميل/.test(badge.textContent || '')) setModeBadge(Api.offline ? 'api' : 'demo');
+    }, 8000);
   }
 
   if (document.readyState === 'loading') {
