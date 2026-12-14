@@ -98,7 +98,10 @@ public class WarningsController : ControllerBase
                 w.Reason,
                 w.Note,
                 w.CreatedAt,
-                w.SeenByStudent
+                w.SeenByStudent,
+                w.CreatedByRole,
+                createdByCode = _db.Users.FirstOrDefault(u => u.Id == w.CreatedById)?.Username ?? string.Empty,
+                createdByName = _db.Users.FirstOrDefault(u => u.Id == w.CreatedById)?.FullName ?? string.Empty
             })
             .ToList();
         return Ok(rows);

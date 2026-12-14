@@ -701,10 +701,11 @@
     var courses = [];
     var students = [];
 
+    var adminQuery = state.params.q || '';
     if (isAdmin) {
       var all = await Api.courses();
       courses = all.map(function (c) { return { code: c.code, name: c.nameAr }; });
-      var page = await Api.students({ page: 1, pageSize: 200 });
+      var page = await Api.students({ q: adminQuery, page: 1, pageSize: 100 });
       students = page.rows
         .filter(function (r) { return r.role === 'Student'; })
         .map(function (r) { return { id: r.id, code: r.code, fullName: r.fullName }; });
@@ -739,6 +740,9 @@
               return '<option value="' + esc(c.code) + '">' + esc(c.code + ' — ' + c.name) + '</option>';
             }).join('') +
           '</select></div>' +
+        (isAdmin ? '<div class="field"><label for="warn-q">بحث بالكود أو الاسم</label>' +
+          '<input id="warn-q" class="input" value="' + esc(adminQuery) + '">' +
+          '<button class="btn btn-ghost btn-sm" type="button" id="warn-search" style="margin-top:.4rem">بحث</button></div>' : '') +
         '<div class="field"><label for="warn-student">الطالب</label>' +
           '<select id="warn-student" class="input">' +
             students.map(function (s) {
@@ -754,6 +758,13 @@
         '<p id="warn-error" class="form-error" hidden></p>' +
         '<button class="btn btn-primary" type="button" id="warn-send">إرسال الإنذار</button>' +
       '</div>';
+
+    var searchBtn = root.querySelector('#warn-search');
+    if (searchBtn) {
+      searchBtn.addEventListener('click', function () {
+        navigate('warn', { q: root.querySelector('#warn-q').value.trim() }, true);
+      });
+    }
 
     var errEl = root.querySelector('#warn-error');
     root.querySelector('#warn-send').addEventListener('click', function () {
