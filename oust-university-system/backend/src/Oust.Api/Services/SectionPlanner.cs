@@ -264,11 +264,24 @@ public static class SectionPlanner
             {
                 if (section.TaId == khafagyId) continue;
                 facultyByCourse.TryGetValue(section.CourseId, out var facultyId);
+                // التحميل هو الأساس، والكلية مجرد ترجيح: بنقبل معيد نفس الكلية
+                // بس لو تحميله مش أعلى من أقل تحميل بأكتر من 6 سكاشن.
+                // قبل كده كانت الكلية هي الترتيب الأول، فمعيد الكلية الوحيد
+                // كان بياخد كل سكاشن كليته (171 سكشن لمعيد واحد).
+                var minLoad = allTas.Min(id => taLoad.TryGetValue(id, out var l0) ? l0 : 0);
                 var best = allTas
-                    .OrderBy(id => taFaculty.TryGetValue(id, out var f) && f == facultyId ? 0 : 1)
-                    .ThenBy(id => taLoad.TryGetValue(id, out var load) ? load : 0)
+                    .Where(id => taFaculty.TryGetValue(id, out var f) && f == facultyId
+                                 && (taLoad.TryGetValue(id, out var lf) ? lf : 0) <= minLoad + 6)
+                    .OrderBy(id => taLoad.TryGetValue(id, out var l1) ? l1 : 0)
                     .ThenBy(id => id)
                     .FirstOrDefault();
+                if (best == 0)
+                {
+                    best = allTas
+                        .OrderBy(id => taLoad.TryGetValue(id, out var l2) ? l2 : 0)
+                        .ThenBy(id => id)
+                        .FirstOrDefault();
+                }
                 if (best == 0) continue;
                 section.TaId = best;
                 taLoad[best] = (taLoad.TryGetValue(best, out var l) ? l : 0) + 1;
