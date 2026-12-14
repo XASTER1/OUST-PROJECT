@@ -190,12 +190,40 @@ public class DashboardController : ControllerBase
         var staffCount = await _db.Users.CountAsync(u => u.Role == UserRole.Doctor || u.Role == UserRole.Ta);
         var courseCount = await _db.Courses.CountAsync();
 
-        dashboard.Stats.Add(new StatDto { Label = "الكليات", Value = faculties.Count, Foot = "هندسة · حاسبات · أعمال · صيدلة" });
+        var doctorCount = await _db.Users.CountAsync(u => u.Role == UserRole.Doctor);
+        var taCount = await _db.Users.CountAsync(u => u.Role == UserRole.Ta);
+
+        // كل تعليق تحت رقم لازم يفسّر الرقم اللي فوقه من الداتا نفسها، مش من ثوابت
+        // في الكود: الكتالوج بيتغير، والتعليق الثابت بيكدب بعد أول تغيير.
+        var facultyNames = faculties
+            .Select(f => (f.NameAr ?? string.Empty).Replace("كلية ", string.Empty).Trim())
+            .Where(n => n.Length > 0)
+            .ToList();
+
+        dashboard.Stats.Add(new StatDto
+        {
+            Label = "الكليات",
+            Value = faculties.Count,
+            Foot = facultyNames.Count > 0 ? string.Join(" · ", facultyNames) : "مفيش كليات مسجّلة"
+        });
+
         var levelCount = _db.Levels.Count();
         var perLevel = levelCount == 0 ? studentCount : (int)Math.Round(studentCount / (double)levelCount);
         dashboard.Stats.Add(new StatDto { Label = "الطلاب", Value = studentCount, Foot = $"≈ {perLevel} طالب لكل فرقة" });
-        dashboard.Stats.Add(new StatDto { Label = "المقررات", Value = courseCount, Foot = "4 فرق × 4 كليات" });
-        dashboard.Stats.Add(new StatDto { Label = "أعضاء هيئة التدريس", Value = staffCount, Foot = "دكاترة ومعيدين" });
+
+        dashboard.Stats.Add(new StatDto
+        {
+            Label = "المقررات",
+            Value = courseCount,
+            Foot = CourseCountFoot(courseCount, await _db.Courses.GroupBy(c => c.FacultyId).Select(g => g.Count()).ToListAsync())
+        });
+
+        dashboard.Stats.Add(new StatDto
+        {
+            Label = "أعضاء هيئة التدريس",
+            Value = staffCount,
+            Foot = $"{doctorCount} دكتور · {taCount} معيد"
+        });
 
         var perFaculty = await _db.Users
             .Where(u => u.Role == UserRole.Student)
@@ -219,5 +247,22 @@ public class DashboardController : ControllerBase
                 };
             }).ToList()
         });
+    }
+
+    /// <summary>
+    /// تعليق رقم المقررات: لو كل كلية عندها نفس العدد بيقول العدد × عدد الكليات،
+    /// ولو مختلف بيقول المدى. الرقم بيتحسب من الكتالوج الحالي فبيفضل صح بعد أي تغيير.
+    /// </summary>
+    private static string CourseCountFoot(int courseCount, List<int> perFaculty)
+    {
+        if (perFaculty.Count == 0)
+            return "مفيش مقررات مسجّلة";
+
+        var min = perFaculty.Min();
+        var max = perFaculty.Max();
+        if (min == max)
+            return $"{min} مقرر لكل كلية × {perFaculty.Count} كليات";
+
+        return $"من {min} لـ {max} مقرر لكل كلية · {perFaculty.Count} كليات";
     }
 }
