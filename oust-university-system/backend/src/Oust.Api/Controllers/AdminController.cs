@@ -622,6 +622,51 @@ public class AdminController : ControllerBase
     }
 
     /// <summary>كتابة فورية لملف Excel (بدل انتظار الحفظ في الخلفية) — مفيدة بعد عمليات كبيرة.</summary>
+    /// <summary>نسخة احتياطية من ملف البيانات على الفوليوم نفسه، بترجع الحجم والبصمة.</summary>
+    [HttpPost("data/backup")]
+    [Authorize(Roles = "Admin")]
+    public IActionResult Backup()
+    {
+        var source = _db.FilePath;
+        if (!System.IO.File.Exists(source)) return NotFound(new { message = "ملف البيانات مش موجود." });
+        var name = Path.GetFileNameWithoutExtension(source) + "-backup-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".xlsx";
+        var target = Path.Combine(Path.GetDirectoryName(source) ?? ".", name);
+        System.IO.File.Copy(source, target, overwrite: false);
+        using var stream = System.IO.File.OpenRead(target);
+        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(stream)).ToLowerInvariant();
+        return Ok(new { file = name, bytes = new FileInfo(target).Length, sha256 = hash });
+    }
+
+    /// <summary>رجوع لنسخة احتياطية: بيوقف الحفظ التلقائي وينسخ النسخة مكان الملف الحالي. محتاج إعادة تشغيل بعدها.</summary>
+    [HttpPost("data/restore")]
+    [Authorize(Roles = "Admin")]
+    public IActionResult Restore([FromBody] BackupRestoreRequest request)
+    {
+        var dir = Path.GetDirectoryName(_db.FilePath) ?? ".";
+        var source = Path.Combine(dir, request.File);
+        if (!System.IO.File.Exists(source)) return NotFound(new { message = "النسخة الاحتياطية مش موجودة." });
+        _db.AutoSavePaused = true;
+        System.IO.File.Copy(source, _db.FilePath, overwrite: true);
+        return Ok(new { restored = request.File, bytes = new FileInfo(_db.FilePath).Length, note = "الحفظ التلقائي متوقف؛ محتاج إعادة تشغيل الخدمة عشان تقرأ الملف." });
+    }
+
+    /// <summary>
+    /// توسيع الهيئة المعاونة والدكاترة وتوزيع السكاشن بقاعدة الخمسة أيام — عملية واحدة وحفظ واحد.
+    /// </summary>
+    [HttpPost("staff/expand")]
+    [Authorize(Roles = "Admin")]
+    public async Task<IActionResult> ExpandStaff([FromQuery] bool apply = false,
+        [FromQuery] int tas = 118, [FromQuery] int doctors = 40)
+    {
+        var result = StaffExpansion.Run(_db, apply, tas, doctors, _passwords.Hash("Oust@2026"));
+        if (apply)
+        {
+            await _db.SaveChangesAsync();
+            _db.Flush();
+        }
+        return Ok(result);
+    }
+
     [HttpPost("flush")]
     public IActionResult Flush() => Ok(new { written = _db.Flush(), file = Path.GetFileName(_db.FilePath) });
 
