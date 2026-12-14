@@ -148,77 +148,6 @@ public class ExamsController : ControllerBase
         return Ok(new { ok = true, id = exam.Id, exam = ToDto(exam) });
     }
 
-    /// <summary>إدخال جماعي: سطر لكل امتحان — كود المقرر، النوع، التاريخ، من، إلى، القاعة.</summary>
-    [HttpPost("bulk")]
-    [Authorize(Roles = "Admin")]
-    public IActionResult Bulk([FromBody] ExamBulkInput input)
-    {
-        if (input?.Text == null || string.IsNullOrWhiteSpace(input.Text))
-            return BadRequest(new { message = "لا يوجد نص في الطلب." });
-
-        var added = new List<object>();
-        var errors = new List<object>();
-
-        foreach (var raw in input.Text.Split('\n'))
-        {
-            var line = raw.Trim().Trim('\r');
-            if (line.Length == 0) continue;
-
-            var parts = line.Contains('\t') ? line.Split('\t') : line.Split(',');
-            if (parts.Length < 6)
-            {
-                errors.Add(new { line, message = "السطر لازم يكون 6 أعمدة: كود المقرر، النوع، التاريخ، من، إلى، القاعة." });
-                continue;
-            }
-
-            var code = parts[0].Trim();
-            var course = _db.Courses.FirstOrDefault(c => c.Code == code && c.FacultyId == input.FacultyId && c.LevelNumber == input.Level);
-            if (course == null)
-            {
-                errors.Add(new { line, message = "المقرر " + code + " مش موجود في الكلية والفرقة دول." });
-                continue;
-            }
-
-            var item = new ExamInput
-            {
-                FacultyId = input.FacultyId,
-                Level = input.Level,
-                Semester = input.Semester,
-                CourseId = course.Id,
-                Type = parts[1].Trim(),
-                Date = parts[2].Trim(),
-                StartTime = parts[3].Trim(),
-                EndTime = parts[4].Trim(),
-                Room = parts[5].Trim()
-            };
-
-            var parsed = Validate(item, out var error, out var clash);
-            if (parsed == null)
-            {
-                errors.Add(new { line, message = error, clash });
-                continue;
-            }
-
-            var exam = new Exam
-            {
-                FacultyId = item.FacultyId,
-                LevelNumber = item.Level,
-                Semester = item.Semester,
-                CourseId = course.Id,
-                Type = parsed.Value.Type,
-                ExamDate = parsed.Value.Date,
-                StartTime = parsed.Value.Start,
-                EndTime = parsed.Value.End,
-                Room = item.Room
-            };
-            _db.Exams.Add(exam);
-            added.Add(ToDto(exam));
-        }
-
-        if (added.Count > 0) _db.SaveChanges();
-        return Ok(new { ok = errors.Count == 0, added = added.Count, skipped = errors.Count, exams = added, errors });
-    }
-
     [HttpDelete("{id:int}")]
     [Authorize(Roles = "Admin")]
     public IActionResult Delete(int id)
@@ -413,14 +342,6 @@ public class ExamInput
     public string StartTime { get; set; } = string.Empty;
     public string EndTime { get; set; } = string.Empty;
     public string Room { get; set; } = string.Empty;
-}
-
-public class ExamBulkInput
-{
-    public int FacultyId { get; set; }
-    public int Level { get; set; }
-    public string Semester { get; set; } = "1";
-    public string Text { get; set; } = string.Empty;
 }
 
 public class ExamDto

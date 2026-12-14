@@ -910,10 +910,6 @@
       return this.mode === 'api' ? request('/api/exams', { method: 'POST', body: payload })
         : Promise.reject(fail('إضافة الامتحانات متاحة على الخادم فقط.', 400));
     },
-    bulkExams: function (payload) {
-      return this.mode === 'api' ? request('/api/exams/bulk', { method: 'POST', body: payload })
-        : Promise.reject(fail('الإدخال الجماعي متاح على الخادم فقط.', 400));
-    },
     deleteExam: function (id) {
       return this.mode === 'api' ? request('/api/exams/' + id, { method: 'DELETE' }) : Promise.resolve({ ok: true });
     },
