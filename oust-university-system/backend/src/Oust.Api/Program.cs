@@ -1,4 +1,5 @@
-// نشر: كوميت حقيقي عشان Railway يعيد بناء الخدمة بعد تغيير بيانات الحسابين (د. ريهام الشامي / إبراهيم خفاجي).
+//
+using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -72,6 +73,17 @@ builder.Services
         // SignalR بيبعت التوكن في query string لأن الـWebSocket مش بيسمح بـheaders.
         options.Events = new JwtBearerEvents
         {
+            // توكن اتلغى بالخروج ما يبقاش شغال: بنتأكد إن الجلسة لسه مفتوحة في LoginSessions
+            OnTokenValidated = context =>
+            {
+                var jti = context.Principal?.FindFirst(JwtRegisteredClaimNames.Jti)?.Value
+                          ?? context.Principal?.FindFirst("jti")?.Value;
+                if (string.IsNullOrEmpty(jti)) return Task.CompletedTask;
+                var sessions = context.HttpContext.RequestServices.GetRequiredService<LoginSessionService>();
+                if (!sessions.IsActive(jti))
+                    context.Fail("الجلسة اتقفلت — سجّل الدخول تاني.");
+                return Task.CompletedTask;
+            },
             OnMessageReceived = context =>
             {
                 var accessToken = context.Request.Query["access_token"];
@@ -142,8 +154,11 @@ using (var scope = app.Services.CreateScope())
         db.Users.Count(), db.Enrollments.Count(), db.FilePath);
 }
 
-app.UseSwagger();
-app.UseSwaggerUI();
+if (app.Environment.IsDevelopment())
+{
+    app.UseSwagger();
+    app.UseSwaggerUI();
+}
 app.UseCors("web");
 app.UseAuthentication();
 
@@ -216,7 +231,8 @@ app.MapGet("/metrics", (MetricsService metrics, SessionDirectory sessions, ChatH
     },
     chatCache = new { rooms = chatCache.RoomCount, capacityPerRoom = ChatHistoryCache.CapacityPerRoom },
     advisorQueue = new { capacity = queue.Capacity, pending = queue.Pending, processed = queue.Processed }
-}));
+})).RequireAuthorization(policy => policy.RequireRole("Admin"));
+
 
 app.Run();
 
