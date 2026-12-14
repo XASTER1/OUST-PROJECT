@@ -340,79 +340,6 @@ public class AttendanceController : ControllerBase
         return Ok(new { ok = true, saved, skipped, kind });
     }
 
-    /// <summary>
-    /// تراجع عن تسجيل الحضور: بيمسح سطور الحضور المحفوظة لنفس النطاق (محاضرة أو سكشن)
-    /// في نفس التاريخ، فالطلبة بيرجعوا لحالة «مفيش تسجيل» والزر الجماعي يشتغل من الأول.
-    /// الحذف بيتسجل في سجل الداتا (مين عمل التراجع وامتى) + سطر ملخّص بالعدد والنطاق.
-    /// </summary>
-    [HttpPost("undo")]
-    [Authorize(Roles = "Doctor,Ta")]
-    public async Task<IActionResult> Undo([FromBody] UndoAttendanceRequest request)
-    {
-        if (request == null) return BadRequest(new { message = "طلب غير صالح." });
-
-        var userId = User.GetUserId();
-        var role = User.GetRole();
-
-        var kind = string.Equals(request.Kind, "Lecture", StringComparison.OrdinalIgnoreCase) ? "Lecture"
-            : string.Equals(request.Kind, "Section", StringComparison.OrdinalIgnoreCase) ? "Section"
-            : null;
-        if (kind == null) return BadRequest(new { message = "نوع الحضور لازم يكون Lecture أو Section." });
-
-        var date = request.SessionDate.Date;
-        var refId = request.RefId;
-        string courseLabel;
-
-        if (kind == "Lecture")
-        {
-            var lecture = _db.Lectures.FirstOrDefault(l => l.Id == refId);
-            if (lecture == null) return NotFound(new { message = "المحاضرة غير موجودة." });
-            if (role != UserRole.Doctor || lecture.DoctorId != userId) return Forbid();
-            courseLabel = $"{lecture.Course?.Code} — {lecture.Course?.NameAr} · محاضرة {lecture.Id}";
-        }
-        else
-        {
-            var section = _db.Sections.FirstOrDefault(s => s.Id == refId);
-            if (section == null) return NotFound(new { message = "Section غير موجود." });
-            if (role != UserRole.Ta || section.TaId != userId) return Forbid();
-            courseLabel = $"{section.Course?.Code} — {section.Course?.NameAr} · Section {section.Id}";
-        }
-
-        var rows = _db.Attendance
-            .Where(a => a.Kind == kind && a.RefId == refId && a.SessionDate.Date == date)
-            .ToList();
-
-        if (rows.Count == 0)
-            return Ok(new { ok = true, removed = 0, kind, sessionDate = date.ToString("yyyy-MM-dd"), scope = courseLabel });
-
-        var students = rows.Select(r => r.StudentId).Distinct().Count();
-        foreach (var row in rows) _db.Attendance.Remove(row);
-
-        // سطر ملخّص مقروء في سجل الداتا، فوق سطور الحذف التلقائية لكل سطر.
-        _db.Data.Add(new DataLogEntry
-        {
-            EventAt = DateTime.UtcNow,
-            TableName = "Attendance",
-            RecordId = refId,
-            Action = "Delete",
-            ActorUserId = userId,
-            ActorRole = role.ToString(),
-            Note = $"تراجع عن تسجيل الحضور — {kind} {refId} بتاريخ {date:yyyy-MM-dd} · {rows.Count} سطر · {students} طالب"
-        });
-
-        await _db.SaveChangesAsync();
-
-        return Ok(new
-        {
-            ok = true,
-            removed = rows.Count,
-            students,
-            kind,
-            sessionDate = date.ToString("yyyy-MM-dd"),
-            scope = courseLabel
-        });
-    }
-
     private static double Percent(int absences, int sessions)
     {
         if (sessions <= 0) return 100d;
@@ -439,14 +366,5 @@ public class BulkAttendanceItem
 {
     public int EnrollmentId { get; set; }
     public string Status { get; set; } = "Present";
-    public DateTime SessionDate { get; set; } = DateTime.UtcNow;
-}
-
-public class UndoAttendanceRequest
-{
-    /// <summary>Lecture أو Section.</summary>
-    public string Kind { get; set; } = "Lecture";
-    /// <summary>معرّف المحاضرة في حالة Lecture، أو السكشن في حالة Section.</summary>
-    public int RefId { get; set; }
     public DateTime SessionDate { get; set; } = DateTime.UtcNow;
 }
