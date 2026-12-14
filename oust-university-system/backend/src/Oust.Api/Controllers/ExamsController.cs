@@ -71,18 +71,55 @@ public class ExamsController : ControllerBase
         return Ok(new { exams = rows, count = rows.Count });
     }
 
-    /// <summary>قاعات النظام الفعلية (من جدول المحاضرات والسكاشن) — القاعة بتختار من القايمة دي بس.</summary>
+    /// <summary>
+    /// قاعات النظام الفعلية (من جدول المحاضرات والسكاشن) — القاعة بتختار من القايمة دي بس.
+    /// لو اتبعت تاريخ + من + إلى، بيرجّع القاعات الفاضية في الفترة دي بس (الفلترة على الخادم).
+    /// </summary>
     [HttpGet("rooms")]
-    public IActionResult Rooms()
+    public IActionResult Rooms([FromQuery] int? facultyId, [FromQuery] int? level,
+        [FromQuery] string? semester, [FromQuery] string? date,
+        [FromQuery] string? start, [FromQuery] string? end)
     {
-        var rooms = _db.Sections.Select(s => s.Room)
+        var all = _db.Sections.Select(s => s.Room)
             .Concat(_db.Lectures.Select(l => l.Room))
             .Where(r => r != null && r.Trim() != "")
             .Select(r => r.Trim())
             .Distinct()
             .OrderBy(r => r)
             .ToList();
-        return Ok(new { rooms, count = rooms.Count });
+
+        var filtered = false;
+        var busy = new List<string>();
+
+        if (!string.IsNullOrWhiteSpace(date) && !string.IsNullOrWhiteSpace(start) && !string.IsNullOrWhiteSpace(end)
+            && DateTime.TryParseExact((date ?? "").Trim(), new[] { "dd/MM/yyyy", "d/M/yyyy", "yyyy-MM-dd" },
+                   CultureInfo.InvariantCulture, DateTimeStyles.None, out var day)
+            && TimeSpan.TryParse(start, out var s1) && TimeSpan.TryParse(end, out var e1) && e1 > s1)
+        {
+            filtered = true;
+            var sameDay = _db.Exams.Where(x => x.ExamDate.Date == day.Date).ToList();
+            foreach (var other in sameDay)
+            {
+                var os = TimeSpan.TryParse(other.StartTime, out var osv) ? osv : TimeSpan.Zero;
+                var oe = TimeSpan.TryParse(other.EndTime, out var oev) ? oev : TimeSpan.Zero;
+                if (s1 < oe && os < e1 && !string.IsNullOrWhiteSpace(other.Room))
+                    busy.Add(other.Room.Trim());
+            }
+            busy = busy.Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(r => r).ToList();
+        }
+
+        var rooms = filtered
+            ? all.Where(r => !busy.Contains(r, StringComparer.OrdinalIgnoreCase)).ToList()
+            : all;
+
+        return Ok(new
+        {
+            rooms,
+            count = rooms.Count,
+            total = all.Count,
+            filtered,
+            busy
+        });
     }
 
     /// <summary>إضافة امتحان — بيتحقق من تعارض الفرقة وتعارض القاعة قبل الحفظ.</summary>

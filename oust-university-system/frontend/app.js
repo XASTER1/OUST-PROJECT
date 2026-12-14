@@ -932,6 +932,7 @@
     var courses = await Api.courses();
     var roomRes = await Api.examRooms();
     var roomList = roomRes.rooms || [];
+    var roomHint = '';
 
     root.innerHTML =
       '<div class="card"><div class="card-head"><h3>الامتحانات</h3>' +
@@ -961,8 +962,32 @@
       '<div id="ex-list" class="muted">جارٍ التحميل…</div></div>';
 
     var roomSel = root.querySelector('#ex-room');
-    roomSel.innerHTML = roomList.map(function (r) { return '<option value="' + esc(r) + '">' + esc(r) + '</option>'; }).join('')
-      || '<option value="">لا توجد قاعات</option>';
+    var roomNote = document.createElement('div');
+    roomNote.className = 'small muted';
+    roomNote.style.marginTop = '.3rem';
+    roomSel.parentNode.appendChild(roomNote);
+
+    function paintRooms(list, filtered) {
+      var keep = roomSel.value;
+      roomSel.innerHTML = list.map(function (r) { return '<option value="' + esc(r) + '">' + esc(r) + '</option>'; }).join('')
+        || '<option value="">لا توجد قاعة فاضية في الوقت ده</option>';
+      if (keep && list.indexOf(keep) >= 0) roomSel.value = keep;
+      roomNote.textContent = filtered
+        ? 'القاعات المعروضة فاضية في التاريخ والوقت المحددين (' + nf(list.length) + ' قاعة).'
+        : 'كل القاعات (' + nf(list.length) + ') — الفلترة بالتاريخ والوقت تبدأ بعد ما تدخلهم.';
+    }
+
+    async function refreshRooms() {
+      var d = root.querySelector('#ex-date').value.trim();
+      var s1 = root.querySelector('#ex-start').value.trim();
+      var e1 = root.querySelector('#ex-end').value.trim();
+      try {
+        var res = await Api.examRooms({ date: d, start: s1, end: e1 });
+        paintRooms(res.rooms || [], !!res.filtered);
+      } catch (e) { /* القايمة القديمة تفضل معروضة */ }
+    }
+
+    paintRooms(roomList, false);
 
     var facSel = root.querySelector('#ex-fac');
     var levelSel = root.querySelector('#ex-level');
@@ -1016,6 +1041,11 @@
       });
     }
 
+    ['#ex-date', '#ex-start', '#ex-end'].forEach(function (sel) {
+      root.querySelector(sel).addEventListener('change', refreshRooms);
+      root.querySelector(sel).addEventListener('blur', refreshRooms);
+    });
+
     facSel.addEventListener('change', function () { fillLevels(); fillCourses(); loadList(); });
     levelSel.addEventListener('change', function () { fillCourses(); loadList(); });
     semSel.addEventListener('change', loadList);
@@ -1038,6 +1068,7 @@
         });
         toast('تمت إضافة الامتحان');
         await loadList();
+        await refreshRooms();
       } catch (e) { msg.textContent = e.message || 'تعذّرت الإضافة.'; msg.hidden = false; }
     });
 
