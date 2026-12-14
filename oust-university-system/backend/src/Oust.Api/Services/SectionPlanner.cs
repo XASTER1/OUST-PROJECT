@@ -273,6 +273,15 @@ public static class SectionPlanner
                 section.TaId = best;
                 taLoad[best] = (taLoad.TryGetValue(best, out var l) ? l : 0) + 1;
             }
+
+            // ربط المعيد بالسكشن بعد التوزيع، عشان الواجهة تقرأ الاسم الجديد
+            // من غير ما تحتاج إعادة تشغيل. الحقل اللي بيتحفظ هو TaId، والـ nav مجرد كاش للعرض.
+            var taById = db.Users.Items.Where(u => u.Role == UserRole.Ta).ToDictionary(u => u.Id);
+            foreach (var section in db.Sections.Items)
+            {
+                if (section.TaId != 0 && taById.TryGetValue(section.TaId, out var ta))
+                    section.TeachingAssistant = ta;
+            }
         }
 
         var after = apply ? Summarize(db) : null;
