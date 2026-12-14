@@ -872,9 +872,19 @@ public class AdminController : ControllerBase
                 if (gpaIndex.TryGetValue(user.Id, out var gpa)) user.Gpa = (double)gpa;
             }
             await _db.SaveChangesAsync();
+            _db.RewireGraph();   // التسجيلات بقت على سكشنات تانية — العلاقات لازم تتبني من جديد
             _db.Flush();
         }
         return Ok(result);
+    }
+
+    /// <summary>إعادة بناء العلاقات في الذاكرة من غير أي تغيير في البيانات.</summary>
+    [HttpPost("rewire")]
+    [Authorize(Roles = "Admin")]
+    public IActionResult Rewire()
+    {
+        _db.RewireGraph();
+        return Ok(new { ok = true });
     }
 
     [HttpPost("flush")]
