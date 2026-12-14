@@ -197,6 +197,17 @@ public class AdminController : ControllerBase
     /// الـId بيفضل زي ما هو، فالحضور والدرجات والتسجيلات كلها فاضلة على نفس السكشن.
     /// الشروط: مفيش قاعة محجوزة مرتين في نفس الوقت، ومفيش طالب عنده سكشنين أو سكشن ومحاضرة في نفس الوقت.
     /// </summary>
+    /// <summary>
+    /// إعادة تقسيم السكاشن على قاعدة المستخدم: ≤30 طالب لكل سكشن (المستهدف 25-28)،
+    /// مع توزيع الأيام والقاعات وتوزيع المعيدين. استدعِه بـ apply=false الأول لمراجعة الأرقام.
+    /// </summary>
+    [HttpPost("sections/regenerate")]
+    public IActionResult RegenerateSections([FromQuery] bool apply = false)
+    {
+        var result = SectionPlanner.Regenerate(_db, apply);
+        return Ok(result);
+    }
+
     /// <summary>حذف رسالة شات واحدة — للإدارة فقط، وبيمسحها من الكاش كمان عشان تختفي فورًا.</summary>
     [HttpDelete("chat/messages/{id:int}")]
     public async Task<IActionResult> DeleteChatMessage(int id)
