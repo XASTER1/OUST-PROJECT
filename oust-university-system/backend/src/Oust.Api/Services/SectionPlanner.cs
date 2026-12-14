@@ -246,36 +246,53 @@ public static class SectionPlanner
                 .ToDictionary(u => u.Id, u => u.FacultyId ?? 0);
             var taLoad = allTas.ToDictionary(id => id, _ => 0);
 
-            const int khafagyId = 8;
+            // معيد CS211 بيتحدد بحسابه (TA-CS-01) مش برقم ثابت، عشان يشتغل على أي نسخة بيانات.
+            var khafagy = db.Users.Items.FirstOrDefault(u => u.Username == "TA-CS-01")
+                          ?? db.Users.Items.FirstOrDefault(u => u.Id == 8);
+            var khafagyId = khafagy?.Id ?? 0;
+
+            // أربع سكاشن CS211 بتفضل لخفاجي (حسابات المناقشة)، وبنثبّتها بالـId
+            // عشان إعادة التطبيق ما تزودش عدد سكاشنه كل مرة.
+            var pinned = new HashSet<int>();
             var dataStructures = db.Courses.Items.FirstOrDefault(c => c.Code == "CS211");
-            if (dataStructures != null)
+            if (dataStructures != null && khafagyId != 0)
             {
-                var kept = 0;
                 foreach (var section in db.Sections.Items.Where(s => s.CourseId == dataStructures.Id).OrderBy(s => s.Id))
                 {
-                    if (kept >= 4) break;
+                    if (pinned.Count >= 4) break;
                     section.TaId = khafagyId;
                     taLoad[khafagyId] = (taLoad.TryGetValue(khafagyId, out var l0) ? l0 : 0) + 1;
-                    kept++;
+                    pinned.Add(section.Id);
                 }
             }
 
+            // سقف لكل معيد = متوسط التحميل + 3، عشان محدش ياخد نصيب أكبر من نصيبه بكتير.
+            var cap = Math.Max(4, (int)Math.Ceiling(db.Sections.Items.Count / (double)Math.Max(1, allTas.Count)) + 3);
+
             foreach (var section in db.Sections.Items.OrderBy(s => s.CourseId).ThenBy(s => s.Id))
             {
-                if (section.TaId == khafagyId) continue;
+                if (pinned.Contains(section.Id)) continue;
                 facultyByCourse.TryGetValue(section.CourseId, out var facultyId);
+
+                // الأقل تحميلًا من نفس كلية المقرر، وبعدين الأقل تحميلًا من الكل لو الكلية وصلت السقف.
                 var best = allTas
-                    .OrderBy(id => taFaculty.TryGetValue(id, out var f) && f == facultyId ? 0 : 1)
-                    .ThenBy(id => taLoad.TryGetValue(id, out var load) ? load : 0)
-                    .ThenBy(id => id)
+                    .Where(id => taFaculty.TryGetValue(id, out var f) && f == facultyId
+                                 && taLoad.TryGetValue(id, out var lf) && lf < cap)
+                    .OrderBy(id => taLoad[id]).ThenBy(id => id)
                     .FirstOrDefault();
-                if (best == 0) continue;
+                if (best == 0)
+                    best = allTas
+                        .Where(id => taLoad.TryGetValue(id, out var lg) && lg < cap)
+                        .OrderBy(id => taLoad[id]).ThenBy(id => id)
+                        .FirstOrDefault();
+                if (best == 0)
+                    best = allTas.OrderBy(id => taLoad[id]).ThenBy(id => id).First();
+
                 section.TaId = best;
                 taLoad[best] = (taLoad.TryGetValue(best, out var l) ? l : 0) + 1;
             }
 
-            // ربط المعيد بالسكشن بعد التوزيع، عشان الواجهة تقرأ الاسم الجديد
-            // من غير ما تحتاج إعادة تشغيل. الحقل اللي بيتحفظ هو TaId، والـ nav مجرد كاش للعرض.
+            // ربط الـnav بعد التوزيع عشان الواجهة تقرأ الاسم الجديد من غير إعادة تشغيل.
             var taById = db.Users.Items.Where(u => u.Role == UserRole.Ta).ToDictionary(u => u.Id);
             foreach (var section in db.Sections.Items)
             {
