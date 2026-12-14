@@ -16,10 +16,12 @@ public class AuthController : ControllerBase
     private readonly TokenService _tokens;
     private readonly SessionDirectory _sessions;
     private readonly LoginSessionService _loginSessions;
+    private readonly LoginThrottle _throttle;
 
     public AuthController(ExcelDataContext db, PasswordService passwords, TokenService tokens,
-        SessionDirectory sessions, LoginSessionService loginSessions)
+        SessionDirectory sessions, LoginSessionService loginSessions, LoginThrottle throttle)
     {
+        _throttle = throttle;
         _db = db;
         _passwords = passwords;
         _tokens = tokens;
@@ -35,10 +37,28 @@ public class AuthController : ControllerBase
             return BadRequest(new { message = "اكتب الرقم الجامعي وكلمة المرور." });
 
         var username = request.Username.Trim();
+        var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
+
+        // قفل مؤقت بعد محاولات فاشلة كتير — قبل أي بحث في البيانات، وقبل أي رد بيفرّق بين اسم موجود وغير موجود.
+        var locked = _throttle.RemainingLock(username, ip);
+        if (locked.HasValue)
+        {
+            var seconds = (int)Math.Ceiling(locked.Value.TotalSeconds);
+            Response.Headers.RetryAfter = seconds.ToString();
+            return StatusCode(StatusCodes.Status429TooManyRequests, new
+            {
+                message = $"محاولات دخول كتير على الحساب ده. جرّب تاني بعد {Math.Max(1, (int)Math.Ceiling(seconds / 60.0))} دقيقة.",
+                retryAfterSeconds = seconds
+            });
+        }
+
         var user = await _db.Users.FirstOrDefaultAsync(u => u.Username == username);
 
         if (user == null)
+        {
+            _throttle.RecordFailure(username, ip);
             return Unauthorized(new { message = "الرقم الجامعي أو كلمة المرور غير صحيحة." });
+        }
 
         // كلمة المرور المؤقتة لكل طالب (Seed): بنطابقها ونرقّيها لـPBKDF2 أول دخول ناجح
         var verified = false;
@@ -59,7 +79,12 @@ public class AuthController : ControllerBase
         }
 
         if (!verified)
+        {
+            _throttle.RecordFailure(username, ip);
             return Unauthorized(new { message = "الرقم الجامعي أو كلمة المرور غير صحيحة." });
+        }
+
+        _throttle.RecordSuccess(username, ip);
 
         if (!user.IsActive)
             return StatusCode(StatusCodes.Status403Forbidden, new { message = "الحساب موقوف. راجع شؤون الطلاب." });

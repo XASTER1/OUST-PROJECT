@@ -36,6 +36,7 @@ builder.Services.AddSingleton(jwtOptions);
 builder.Services.AddSingleton<PasswordService>();
 builder.Services.AddScoped<TokenService>();
 builder.Services.AddScoped<LoginSessionService>();
+builder.Services.AddSingleton<LoginThrottle>();
 
 // ------------------------------- المستشار الذكي -------------------------------
 builder.Services.AddScoped<RuleBasedAdvisorService>();
@@ -104,6 +105,23 @@ builder.Services.AddCors(options =>
 });
 
 var app = builder.Build();
+
+// ------------------------------- هيدرات أمان لكل رد -------------------------------
+// الـAPI بيرجّع JSON بس، فالهيدرات دي بتقفل تصنيف المحتوى والتضمين في إطار،
+// وبتفرض HTTPS، وبتمنع أي سكربت أو ستايل من بره في ردود الـAPI.
+app.Use(async (context, next) =>
+{
+    var headers = context.Response.Headers;
+    headers["X-Content-Type-Options"] = "nosniff";
+    headers["X-Frame-Options"] = "DENY";
+    headers["Referrer-Policy"] = "no-referrer";
+    headers["Permissions-Policy"] = "geolocation=(), microphone=(), camera=()";
+    headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'";
+    headers["Cross-Origin-Resource-Policy"] = "same-site";
+    if (context.Request.IsHttps) headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains";
+    await next();
+});
+
 
 // ------------------------------- تهيئة ملف البيانات -------------------------------
 using (var scope = app.Services.CreateScope())
