@@ -208,6 +208,17 @@ public class AdminController : ControllerBase
     /// إعادة تقسيم السكاشن على قاعدة المستخدم: ≤30 طالب لكل سكشن (المستهدف 25-28)،
     /// مع توزيع الأيام والقاعات وتوزيع المعيدين. استدعِه بـ apply=false الأول لمراجعة الأرقام.
     /// </summary>
+    /// <summary>
+    /// إعادة توزيع يوم وساعة السكاشن على شبكة 5 أيام × 8 فترات بحيث مفيش تعارض طلبة ولا معيدين ولا قاعات،
+    /// ومن غير أي تغيير في التسجيلات أو المعيدين أو القاعات أو الدرجات. apply=false بيقيس بس.
+    /// </summary>
+    [HttpPost("sections/recolor")]
+    public IActionResult RecolorSections([FromQuery] bool apply = false)
+    {
+        var result = TimetableRecolorer.Recolor(_db, apply);
+        return Ok(new { result, saveError = _db.LastSaveError });
+    }
+
     [HttpPost("sections/regenerate")]
     public IActionResult RegenerateSections([FromQuery] bool apply = false)
     {
