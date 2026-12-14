@@ -471,16 +471,22 @@ public class ExamsController : ControllerBase
             }
             if (room.Capacity > MaxRoomCapacity)
             {
-                error = "سعة القاعة " + roomName + " أكبر من الحد المسموح (" + MaxRoomCapacity + " طالب).";
+                error = "سعة القاعة " + roomName + " هي " + room.Capacity + " طالب، والحد الأقصى للقاعة " +
+                        MaxRoomCapacity + " طالب. اختار قاعة تانية.";
                 return null;
             }
             totalCapacity += room.Capacity;
         }
         if (scopeStudents > totalCapacity)
         {
+            // الرسالة بتقول الحساب كامل: مجموع سعات القاعات المختارة، وعدد طلبة المقرر، والناقص، والحل.
             var left = scopeStudents - totalCapacity;
-            error = "سعة القاعات المختارة " + totalCapacity + " طالب، والمقرر فيه " + scopeStudents +
-                    " طالب — فاضل " + left + " طالب من غير قاعة. اختار قاعات أكتر.";
+            var roomsPart = roomNames.Count == 1
+                ? "القاعة المختارة " + roomNames[0] + " تشيل " + totalCapacity + " طالب"
+                : "القاعات المختارة (" + roomNames.Count + (roomNames.Count >= 3 && roomNames.Count <= 10 ? " قاعات" : " قاعة") +
+                  ") تشيل " + totalCapacity + " طالب مجموع سعاتها";
+            error = roomsPart + "، ومقرر " + course.Code + " فيه " + scopeStudents + " طالب — ناقص " + left +
+                    " طالب. زوّد قاعات، أو اختار قاعات سعتها " + MaxRoomCapacity + ".";
             return null;
         }
 
