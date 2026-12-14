@@ -72,6 +72,10 @@
   }
 
   function toast(message, type) {
+    if (I18n.isEn() && /[\u0600-\u06FF]/.test(message || '')) {
+      var translated = I18n.data(message);
+      message = translated !== null ? translated : (type === 'danger' ? 'Something went wrong. Please try again.' : 'Done.');
+    }
     var root = document.getElementById('toast-root');
     var el = document.createElement('div');
     el.className = 'toast' + (type ? ' ' + type : '');
@@ -371,6 +375,7 @@
       /* الحاوية بتتحط نفسها في الصفحة (display:contents) بدل ما ننقل أبنائها،
          عشان العروض اللي بتحتفظ بـ root وتدوّر على عناصرها بعد الرسم تفضل شغالة. */
       root.appendChild(holder);
+      I18n.localizeTree(root);
       root.focus();
     }).catch(function (err) {
       if (token !== state.renderId) return;
@@ -467,7 +472,7 @@
       '<th>' + I18n.t('المتطلب السابق') + '</th><th class="num">' + I18n.t('سكشنات') + '</th></tr></thead><tbody>' +
       courses.map(function (c) {
         return '<tr><td class="mono">' + esc(c.code) + '</td><td>' + esc(c.nameAr) +
-          '<div class="small muted">' + esc((c.topics || []).slice(0, 3).join(' · ')) + '</div></td>' +
+          (I18n.isEn() ? '' : '<div class="small muted">' + esc((c.topics || []).slice(0, 3).join(' · ')) + '</div>') + '</td>' +
           '<td class="num">' + c.creditHours + '</td><td class="num">' + c.levelNumber + '</td>' +
           '<td class="mono small">' + esc(c.prerequisiteCode || '—') + '</td>' +
           '<td class="num">' + nf(c.sections) + '</td></tr>';
@@ -641,7 +646,7 @@
     if (emptyFaculty || !activeId) {
       root.querySelector('#roster-count').textContent = '0 ' + I18n.t('طالب');
       root.querySelector('#roster-box').innerHTML = '<div class="card empty"><h3>' + I18n.t('لا توجد') + ' ' + I18n.t('سكشنات') + ' ' + I18n.t('في هذه الكلية') + '</h3>' +
-        '<p class="small muted">' + I18n.t('اختار كلية تانية أو «كل الكليات».') + '</p></div>';
+        '</div>';
       return;
     }
 
@@ -938,7 +943,7 @@
 
     root.innerHTML =
       '<div class="card"><div class="card-head"><h3>' + I18n.t('الامتحانات') + '</h3>' +
-      '<span class="small muted">' + I18n.t('الكلية ثم الفرقة ثم الترم — والتحقق بيحصل وقت الإدخال') + '</span></div>' +
+      '</div>' +
       '<div class="row" style="gap:.6rem;flex-wrap:wrap">' +
       '<select id="ex-fac" class="input">' + facs.map(function (f) { return '<option value="' + f.id + '">' + esc(f.nameAr) + '</option>'; }).join('') + '</select>' +
       '<select id="ex-level" class="input"></select>' +
@@ -1090,7 +1095,7 @@
         '<div class="chat-rooms"><div class="chat-rooms-head">' + I18n.t('الرومات (') + rooms.length + ')</div>' +
         rooms.map(function (r) {
           return '<button type="button" class="room-item' + (r.id === active.id ? ' active' : '') + '" data-room="' + r.id + '">' +
-            esc(r.name) + '<small>' + (r.lastMessage ? esc(label(r.lastMessage.senderName)) + ': ' + esc(String(r.lastMessage.body).slice(0, 40)) : I18n.t('لا توجد رسائل')) + '</small></button>';
+            esc(r.name) + '<small>' + (r.lastMessage ? esc(label(r.lastMessage.senderName)) + ': <span data-keep-arabic>' + esc(String(r.lastMessage.body).slice(0, 40)) + '</span>' : I18n.t('لا توجد رسائل')) + '</small></button>';
         }).join('') + '</div>' +
         '<div class="chat-panel">' +
           '<div class="chat-head"><h3>' + esc(active.name) + '</h3>' +
@@ -1119,7 +1124,7 @@
         var mine = m.mine || (state.user && m.senderId === state.user.id);
         return '<div class="msg' + (mine ? ' mine' : '') + '">' +
           '<span class="msg-meta">' + esc(label(m.senderName)) + ' · ' + esc(I18n.t(ROLE_LABEL[m.senderRole] || m.senderRole)) + ' · ' + esc(fmtTime(m.sentAt)) + '</span>' +
-          '<span class="msg-body">' + esc(m.body) + '</span></div>';
+          '<span class="msg-body" data-keep-arabic>' + esc(m.body) + '</span></div>';
       }).join('');
       if (nearBottom) body.scrollTop = body.scrollHeight;
     }
@@ -1153,7 +1158,7 @@
     if (!state.advisor.length) {
       state.advisor = [{
         who: 'bot',
-        text: I18n.t('أهلاً') + ' ' + (user.fullName || '') + '\n' + I18n.t('أنا مستشارك الدراسي. اسألني عن أي موضوع في مقرراتك، أو خليني أقترح عليك مواد الترم الجاي، أو أراجع جدولك.'),
+        text: I18n.t('أهلاً') + ' ' + (I18n.isEn() ? I18n.name(user.fullName || '') : (user.fullName || '')) + '\n' + I18n.t('أنا مستشارك الدراسي. اسألني عن أي موضوع في مقرراتك، أو خليني أقترح عليك مواد الترم الجاي، أو أراجع جدولك.'),
         suggestions: [I18n.t('اشرحلي المكدس والطابور'), I18n.t('اقترح مواد الترم الجاي'), I18n.t('في تعارض في جدولي؟'), I18n.t('إزاي أحسّن معدلي؟')]
       }];
     }
@@ -1169,7 +1174,7 @@
           '</form>' +
         '</div>' +
         '<div class="card"><div class="card-head"><h3>' + I18n.t('المستشار بيشتغل إزاي؟') + '</h3></div>' +
-          '<p class="small muted">' + I18n.t('المستشار بيقرأ مقررات فرقتك ومحاورها، ودرجاتك، وجدولك، وبعدها يبني إجابته. شغال من غير أي مفتاح خارجي؛ ولو الأدمن ضبط مفتاح مزوّد خارجي في الباك إند بيستخدمه تلقائيًا.') + '</p>' +
+          '' +
           '<ul class="list small">' +
             '<li>' + I18n.t('شرح المواضيع من محاور المقرر') + '</li>' +
             '<li>' + I18n.t('اقتراح مواد بمراعاة المتطلبات السابقة') + '</li>' +
@@ -1273,7 +1278,7 @@
           '<div class="table-wrap"><table class="table"><thead><tr>' +
             '<th>' + I18n.t('المقرر') + '</th><th>' + I18n.t('غياب المحاضرة') + '</th><th>' + I18n.t('النسبة') + '</th><th>' + I18n.t('غياب السكشنات') + '</th><th>' + I18n.t('النسبة') + '</th><th>' + I18n.t('نسبة الحضور') + '</th><th>' + I18n.t('نسبة الغياب') + '</th><th>' + I18n.t('الحالة') + '</th>' +
           '</tr></thead><tbody>' + (rows || '<tr><td colspan="8">' + I18n.t('لا توجد بيانات.') + '</td></tr>') + '</tbody></table></div>' +
-          '<p class="small muted">' + I18n.t('الحضور بيتسجل من الدكتور (محاضرة) والمعيد (السكشن).') + ' ' + I18n.t('الطالب بيشوف النسبة بس.') + '</p>' +
+          '' +
         '</div>';
       return;
     }
@@ -1345,7 +1350,7 @@
           ? '<span class="badge badge-gold">' + nf(pending) + ' ' + I18n.t('تغيير لسه ما اتحفظش') + '</span>' +
             '<button class="btn btn-primary btn-sm" type="button" id="bulk-save">' + I18n.t('حفظ التغييرات') + '</button>' +
             '<button class="btn btn-danger btn-sm" type="button" id="bulk-clear" title="' + I18n.t('يمسح كل العلامات اللي لسه ما اتحفظتش ويرجّع الكشف زي ما كان"') + '>' + I18n.t('مسح الكل') + '</button>'
-          : '<span class="small muted">' + I18n.t('الزر الجماعي بيعلّم الكل، ولسه بيتحفظ لحد ما تدوس حفظ.') + '</span>') +
+          : '') +
         '</div>';
 
       body.innerHTML = toolbar + '<div class="table-wrap"><table class="table"><thead><tr>' +
@@ -1440,14 +1445,14 @@
             (Api.isDemo() ? I18n.t('بيانات تجريبية محلية') : I18n.t('متصل بخادم') + ' ' + esc(Api.base)) + '</strong></div>' +
         '</div>' +
         '<div class="card"><div class="card-head"><h3>' + I18n.t('لغة الواجهة') + '</h3></div>' +
-          '<p class="small muted">' + I18n.t('اللغة بتتحفظ مع حسابك، والواجهة بتتغيّر على طول.') + '</p>' +
+          '' +
           '<div class="row" style="gap:.5rem">' +
             '<button class="btn ' + (I18n.isEn() ? '' : 'btn-primary') + '" type="button" id="lang-ar">' + I18n.t('العربية') + '</button>' +
             '<button class="btn ' + (I18n.isEn() ? 'btn-primary' : '') + '" type="button" id="lang-en">' + I18n.t('الإنجليزية') + '</button>' +
           '</div>' +
         '</div>' +
         '<div class="card"><div class="card-head"><h3>' + I18n.t('كلمة المرور') + '</h3></div>' +
-          '<p class="small muted">' + I18n.t('كلمة المرور الموحّدة للفرقة معروفة لأكتر من طالب، فغيّرها لكلمة خاصة بيك.') + '</p>' +
+          '' +
           '<button class="btn btn-primary" type="button" id="btn-change-pw">' + I18n.t('تغيير كلمة المرور') + '</button>' +
         '</div>' +
       '</div>';
@@ -1544,6 +1549,7 @@
     var apiParam = new URLSearchParams(location.search).get('api');
     if (apiParam) Api.setConfig({ base: apiParam, mode: 'api' });
 
+    if (I18n.observeData) I18n.observeData();
     Api.init().then(function (mode) {
       setModeBadge(mode);
       var hint = document.getElementById('demo-hint');
