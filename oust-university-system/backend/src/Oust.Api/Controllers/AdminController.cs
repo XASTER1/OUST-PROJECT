@@ -687,6 +687,122 @@ public class AdminController : ControllerBase
     }
 
     /// <summary>
+    /// تنزيل نسخة احتياطية بالاسم من فوليوم الخدمة — للمراجعة والمقارنة، قراءة فقط.
+    /// الاسم بيتفلتر (اسم ملف بس، من غير مسارات) والملف لازم يكون موجود في نفس مجلد البيانات.
+    /// </summary>
+    [HttpGet("data/backup/{file}")]
+    [Authorize(Roles = "Admin")]
+    public IActionResult DownloadBackup(string file)
+    {
+        var name = Path.GetFileName(file ?? string.Empty);
+        if (string.IsNullOrWhiteSpace(name) || name != file || !name.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase))
+            return BadRequest(new { message = "اسم الملف غير صالح." });
+
+        var dir = Path.GetDirectoryName(_db.FilePath) ?? ".";
+        var path = Path.Combine(dir, name);
+        if (!System.IO.File.Exists(path)) return NotFound(new { message = "النسخة الاحتياطية مش موجودة." });
+
+        return PhysicalFile(path, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", name);
+    }
+
+    /// <summary>
+    /// حذف كل سطور الحضور لجلسة واحدة (محاضرة أو سكشن + تاريخ) بحفظ واحد.
+    /// بديل عن حذف سطر سطر اللي بيعيد كتابة الملف مئات المرات.
+    /// </summary>
+    [HttpPost("attendance/session/remove")]
+    [Authorize(Roles = "Admin")]
+    public async Task<IActionResult> RemoveSessionAttendance([FromBody] SessionAttendanceRequest request)
+    {
+        if (request == null) return BadRequest(new { message = "طلب غير صالح." });
+        var kind = (request.Kind ?? string.Empty).Trim();
+        if (!string.Equals(kind, "Lecture", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(kind, "Section", StringComparison.OrdinalIgnoreCase))
+            return BadRequest(new { message = "يجب أن يكون نوع الحضور Lecture أو Section." });
+
+        kind = string.Equals(kind, "Lecture", StringComparison.OrdinalIgnoreCase) ? "Lecture" : "Section";
+        var date = request.SessionDate.Date;
+
+        var rows = _db.Attendance
+            .Where(a => a.Kind == kind && a.RefId == request.RefId && a.SessionDate.Date == date)
+            .ToList();
+
+        foreach (var row in rows) _db.Attendance.Remove(row);
+        if (rows.Count > 0)
+        {
+            await _db.SaveChangesAsync();
+            _db.Flush();
+        }
+
+        return Ok(new { ok = true, removed = rows.Count, kind, refId = request.RefId, sessionDate = date.ToString("yyyy-MM-dd") });
+    }
+
+    /// <summary>
+    /// إرجاع سطور حضور جلسة كما كانت بالظبط: نفس الطالب ونفس الحالة ونفس وقت ومَن سجّل.
+    /// بيستخدمه الأدمن للإصلاح بعد حذف بالغلط، وبيكتب القيم الأصلية مش قيم اللحظة.
+    /// </summary>
+    [HttpPost("attendance/session/restore")]
+    [Authorize(Roles = "Admin")]
+    public async Task<IActionResult> RestoreSessionAttendance([FromBody] SessionRestoreRequest request)
+    {
+        if (request?.Rows == null || request.Rows.Count == 0)
+            return BadRequest(new { message = "لا توجد صفوف في الطلب." });
+        var kind = (request.Kind ?? string.Empty).Trim();
+        if (!string.Equals(kind, "Lecture", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(kind, "Section", StringComparison.OrdinalIgnoreCase))
+            return BadRequest(new { message = "يجب أن يكون نوع الحضور Lecture أو Section." });
+        kind = string.Equals(kind, "Lecture", StringComparison.OrdinalIgnoreCase) ? "Lecture" : "Section";
+        var date = request.SessionDate.Date;
+
+        var existing = _db.Attendance
+            .Where(a => a.Kind == kind && a.RefId == request.RefId && a.SessionDate.Date == date)
+            .Select(a => a.StudentId + "|" + a.SectionId)
+            .ToHashSet();
+
+        var inserted = 0;
+        var skipped = 0;
+        foreach (var row in request.Rows)
+        {
+            if (!Enum.TryParse<AttendanceStatus>(row.Status, true, out var status) || !Enum.IsDefined(status))
+                return BadRequest(new { message = "حالة حضور غير معروفة في الصف: " + row.Status });
+
+            var key = row.StudentId + "|" + row.SectionId;
+            if (existing.Contains(key)) { skipped++; continue; }
+
+            _db.Attendance.Add(new Attendance
+            {
+                StudentId = row.StudentId,
+                SectionId = row.SectionId,
+                Kind = kind,
+                RefId = request.RefId,
+                SessionDate = date,
+                Status = status,
+                RecordedById = row.RecordedById,
+                RecordedByRole = row.RecordedByRole ?? string.Empty,
+                RecordedAt = row.RecordedAt
+            });
+            existing.Add(key);
+            inserted++;
+        }
+
+        if (inserted > 0)
+        {
+            _db.Data.Add(new DataLogEntry
+            {
+                EventAt = DateTime.UtcNow,
+                TableName = "Attendance",
+                RecordId = request.RefId,
+                Action = "Insert",
+                ActorRole = "Admin",
+                Note = $"إرجاع حضور جلسة — {kind} {request.RefId} بتاريخ {date:yyyy-MM-dd} · {inserted} سطر · {skipped} موجود"
+            });
+            await _db.SaveChangesAsync();
+            _db.Flush();
+        }
+
+        return Ok(new { ok = true, inserted, skipped, kind, refId = request.RefId, sessionDate = date.ToString("yyyy-MM-dd") });
+    }
+
+    /// <summary>
     /// توسيع الهيئة المعاونة والدكاترة وتوزيع السكاشن بقاعدة الخمسة أيام — عملية واحدة وحفظ واحد.
     /// </summary>
     /// <summary>تطبيق خطة جدول محسوبة برّه الخدمة — عملية واحدة وحفظ واحد.</summary>

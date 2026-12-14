@@ -129,3 +129,29 @@ public class CourseContentRequest
 {
     public List<CourseContentItem> Items { get; set; } = new();
 }
+
+public class SessionAttendanceRequest
+{
+    /// <summary>Lecture أو Section.</summary>
+    public string Kind { get; set; } = "Lecture";
+    public int RefId { get; set; }
+    public DateTime SessionDate { get; set; } = DateTime.UtcNow;
+}
+
+public class SessionRestoreRequest
+{
+    public string Kind { get; set; } = "Lecture";
+    public int RefId { get; set; }
+    public DateTime SessionDate { get; set; } = DateTime.UtcNow;
+    public List<SessionRestoreRow> Rows { get; set; } = new();
+}
+
+public class SessionRestoreRow
+{
+    public int StudentId { get; set; }
+    public int SectionId { get; set; }
+    public string Status { get; set; } = "Absent";
+    public int? RecordedById { get; set; }
+    public string RecordedByRole { get; set; } = string.Empty;
+    public DateTime? RecordedAt { get; set; }
+}
