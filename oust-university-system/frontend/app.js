@@ -930,9 +930,7 @@
   async function examsAdmin(root) {
     var facs = await Api.faculties();
     var courses = await Api.courses();
-    var roomRes = await Api.examRooms();
-    var roomList = roomRes.rooms || [];
-    var roomHint = '';
+
 
     root.innerHTML =
       '<div class="card"><div class="card-head"><h3>الامتحانات</h3>' +
@@ -964,25 +962,25 @@
 
     function paintRooms(list, filtered) {
       var keep = roomSel.value;
-      roomSel.innerHTML = list.map(function (r) { return '<option value="' + esc(r) + '">' + esc(r) + '</option>'; }).join('')
-        || '<option value="">لا توجد قاعة فاضية في الوقت ده</option>';
-      if (keep && list.indexOf(keep) >= 0) roomSel.value = keep;
+      roomSel.innerHTML = list.map(function (r) {
+        return '<option value="' + esc(r.name) + '">' + esc(r.name) + ' — ' + nf(r.capacity) + ' طالب</option>';
+      }).join('') || '<option value="">لا توجد قاعة متاحة</option>';
+      if (keep && list.some(function (r) { return r.name === keep; })) roomSel.value = keep;
       roomNote.textContent = filtered
-        ? 'القاعات المعروضة فاضية في التاريخ والوقت المحددين (' + nf(list.length) + ' قاعة).'
-        : 'كل القاعات (' + nf(list.length) + ') — الفلترة بالتاريخ والوقت تبدأ بعد ما تدخلهم.';
+        ? 'قاعات الكلية الفاضية في التاريخ والوقت المحددين (' + nf(list.length) + ').'
+        : 'كل قاعات الكلية (' + nf(list.length) + ') — الفلترة بالتاريخ والوقت تبدأ بعد ما تدخلهم.';
     }
 
     async function refreshRooms() {
+      var f = currentFaculty();
       var d = root.querySelector('#ex-date').value.trim();
       var s1 = root.querySelector('#ex-start').value.trim();
       var e1 = root.querySelector('#ex-end').value.trim();
       try {
-        var res = await Api.examRooms({ date: d, start: s1, end: e1 });
+        var res = await Api.examRooms({ facultyId: f ? f.id : null, date: d, start: s1, end: e1 });
         paintRooms(res.rooms || [], !!res.filtered);
       } catch (e) { /* القايمة القديمة تفضل معروضة */ }
     }
-
-    paintRooms(roomList, false);
 
     var facSel = root.querySelector('#ex-fac');
     var levelSel = root.querySelector('#ex-level');
@@ -1041,7 +1039,7 @@
       root.querySelector(sel).addEventListener('blur', refreshRooms);
     });
 
-    facSel.addEventListener('change', function () { fillLevels(); fillCourses(); loadList(); });
+    facSel.addEventListener('change', function () { fillLevels(); fillCourses(); refreshRooms(); loadList(); });
     levelSel.addEventListener('change', function () { fillCourses(); loadList(); });
     semSel.addEventListener('change', loadList);
 
@@ -1067,7 +1065,7 @@
       } catch (e) { msg.textContent = e.message || 'تعذّرت الإضافة.'; msg.hidden = false; }
     });
 
-    fillLevels(); fillCourses(); await loadList();
+    fillLevels(); fillCourses(); await refreshRooms(); await loadList();
   }
 
   VIEWS.chat = async function (root) {

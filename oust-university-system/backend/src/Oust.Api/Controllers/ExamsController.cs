@@ -72,57 +72,96 @@ public class ExamsController : ControllerBase
     }
 
     /// <summary>
-    /// قاعات النظام الفعلية (من جدول المحاضرات والسكاشن) — القاعة بتختار من القايمة دي بس.
-    /// لو اتبعت تاريخ + من + إلى، بيرجّع القاعات الفاضية في الفترة دي بس (الفلترة على الخادم).
+    /// قاعات الامتحانات: كل قاعة بسعتها، ومفلترة بالكلية لو اتبعتت.
+    /// أول مرة بتتزرع من قاعات الجدول: الكلية = الكلية اللي بتستخدم القاعة أكتر،
+    /// والسعة = أكبر مجموعة فعلية اتسجلت في القاعة (بحد أدنى 50 لقاعات السكاشن).
     /// </summary>
     [HttpGet("rooms")]
-    public IActionResult Rooms([FromQuery] int? facultyId, [FromQuery] int? level,
-        [FromQuery] string? semester, [FromQuery] string? date,
+    public IActionResult Rooms([FromQuery] int? facultyId, [FromQuery] string? date,
         [FromQuery] string? start, [FromQuery] string? end)
     {
-        var all = _db.Sections.Select(s => s.Room)
-            .Concat(_db.Lectures.Select(l => l.Room))
-            .Where(r => r != null && r.Trim() != "")
-            .Select(r => r.Trim())
-            .Distinct()
-            .OrderBy(r => r)
-            .ToList();
+        EnsureRoomsSeeded();
+
+        var all = _db.Rooms.OrderBy(r => r.Name).ToList();
 
         var filtered = false;
         var busy = new List<string>();
-
         if (!string.IsNullOrWhiteSpace(date) && !string.IsNullOrWhiteSpace(start) && !string.IsNullOrWhiteSpace(end)
             && DateTime.TryParseExact((date ?? "").Trim(), new[] { "dd/MM/yyyy", "d/M/yyyy", "yyyy-MM-dd" },
                    CultureInfo.InvariantCulture, DateTimeStyles.None, out var day)
             && TimeSpan.TryParse(start, out var s1) && TimeSpan.TryParse(end, out var e1) && e1 > s1)
         {
             filtered = true;
-            var sameDay = _db.Exams.Where(x => x.ExamDate.Date == day.Date).ToList();
-            foreach (var other in sameDay)
+            foreach (var other in _db.Exams.Where(x => x.ExamDate.Date == day.Date).ToList())
             {
                 var os = TimeSpan.TryParse(other.StartTime, out var osv) ? osv : TimeSpan.Zero;
                 var oe = TimeSpan.TryParse(other.EndTime, out var oev) ? oev : TimeSpan.Zero;
-                if (s1 < oe && os < e1 && !string.IsNullOrWhiteSpace(other.Room))
-                    busy.Add(other.Room.Trim());
+                if (s1 < oe && os < e1 && !string.IsNullOrWhiteSpace(other.Room)) busy.Add(other.Room.Trim());
             }
             busy = busy.Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(r => r).ToList();
         }
 
-        var rooms = filtered
-            ? all.Where(r => !busy.Contains(r, StringComparer.OrdinalIgnoreCase)).ToList()
-            : all;
+        var scoped = facultyId.HasValue ? all.Where(r => r.FacultyId == facultyId.Value).ToList() : all;
+        var free = filtered ? scoped.Where(r => !busy.Contains(r.Name, StringComparer.OrdinalIgnoreCase)).ToList() : scoped;
 
         return Ok(new
         {
-            rooms,
-            count = rooms.Count,
+            rooms = free.Select(r => new { name = r.Name, capacity = r.Capacity, facultyId = r.FacultyId }).ToList(),
+            count = free.Count,
             total = all.Count,
             filtered,
             busy
         });
     }
 
-    /// <summary>إضافة امتحان — بيتحقق من تعارض الفرقة وتعارض القاعة قبل الحفظ.</summary>
+    /// <summary>زرع قاعات النظام مرة واحدة من بيانات الجدول (اسم + كلية + سعة).</summary>
+    private void EnsureRoomsSeeded()
+    {
+        if (_db.Rooms.Any()) return;
+
+        var courseFaculty = _db.Courses.ToDictionary(c => c.Id, c => (int?)c.FacultyId);
+        var usage = new Dictionary<string, Dictionary<int, int>>(StringComparer.OrdinalIgnoreCase);
+        var size = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+        void Note(string room, int? fac, int students)
+        {
+            if (string.IsNullOrWhiteSpace(room)) return;
+            var key = room.Trim();
+            if (!usage.TryGetValue(key, out var map)) usage[key] = map = new Dictionary<int, int>();
+            if (fac.HasValue) map[fac.Value] = map.TryGetValue(fac.Value, out var n) ? n + 1 : 1;
+            size[key] = Math.Max(size.TryGetValue(key, out var s) ? s : 0, students);
+        }
+
+        foreach (var lecture in _db.Lectures.ToList())
+        {
+            var count = lecture.Sections.SelectMany(sec => sec.Enrollments).Select(e => e.StudentId).Distinct().Count();
+            usage.TryAdd(lecture.Room?.Trim() ?? string.Empty, new Dictionary<int, int>());
+            if (!string.IsNullOrWhiteSpace(lecture.Room))
+                Note(lecture.Room, courseFaculty.TryGetValue(lecture.CourseId, out var f) ? f : null, count);
+        }
+        foreach (var section in _db.Sections.ToList())
+        {
+            var count = section.Enrollments.Select(e => e.StudentId).Distinct().Count();
+            if (!string.IsNullOrWhiteSpace(section.Room))
+                Note(section.Room, courseFaculty.TryGetValue(section.CourseId, out var f) ? f : null, count);
+        }
+
+        foreach (var pair in usage.Where(p => p.Key.Length > 0))
+        {
+            var dominant = pair.Value.Count > 0 ? pair.Value.OrderByDescending(x => x.Value).First().Key : (int?)null;
+            var observed = size.TryGetValue(pair.Key, out var sz) ? sz : 0;
+            _db.Rooms.Add(new Room
+            {
+                Name = pair.Key,
+                FacultyId = dominant,
+                Capacity = Math.Max(50, observed)
+            });
+        }
+
+        if (_db.Rooms.Any()) _db.SaveChanges();
+    }
+
+    /// <summary>إضافة امتحان    /// <summary>إضافة امتحان — بيتحقق من تعارض الفرقة وتعارض القاعة قبل الحفظ.</summary>
     [HttpPost]
     [Authorize(Roles = "Admin")]
     public IActionResult Create([FromBody] ExamInput input)
@@ -282,6 +321,10 @@ public class ExamsController : ControllerBase
 
         var course = _db.Courses.FirstOrDefault(c => c.Id == input.CourseId);
         if (course == null) { error = "المقرر غير موجود."; return null; }
+
+        // عدد الطلبة في نطاق الامتحان (المقرر في الكلية والفرقة دي) — بتقارن بسعة القاعة.
+        var scopeStudents = _db.Sections.Where(sec => sec.CourseId == course.Id)
+            .SelectMany(sec => sec.Enrollments).Select(e => e.StudentId).Distinct().Count();
         if (course.FacultyId != input.FacultyId || course.LevelNumber != input.Level)
         {
             error = "المقرر مش تابع للكلية والفرقة المختارين.";
@@ -290,11 +333,22 @@ public class ExamsController : ControllerBase
 
         var roomName = (input.Room ?? string.Empty).Trim();
         if (roomName.Length == 0) { error = "القاعة مطلوبة."; return null; }
-        var knownRooms = _db.Sections.Select(x => x.Room).Concat(_db.Lectures.Select(x => x.Room))
-            .Where(r => r != null).Select(r => r.Trim()).Distinct().ToList();
-        if (!knownRooms.Any(r => string.Equals(r, roomName, StringComparison.OrdinalIgnoreCase)))
+        EnsureRoomsSeeded();
+        var room = _db.Rooms.FirstOrDefault(r => r.Name == roomName);
+        if (room == null)
         {
             error = "القاعة " + roomName + " مش موجودة في قاعات النظام.";
+            return null;
+        }
+        if (room.FacultyId.HasValue && room.FacultyId.Value != input.FacultyId)
+        {
+            var facName = _db.Faculties.FirstOrDefault(f => f.Id == room.FacultyId.Value)?.NameAr ?? ("كلية " + room.FacultyId);
+            error = "القاعة " + roomName + " تابعة لـ" + facName + ".";
+            return null;
+        }
+        if (scopeStudents > room.Capacity)
+        {
+            error = "سعة القاعة " + roomName + " هي " + room.Capacity + " طالب، والمقرر فيه " + scopeStudents + " طالب. اختر قاعة أكبر.";
             return null;
         }
 

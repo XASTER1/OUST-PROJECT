@@ -891,11 +891,14 @@
     },
     examRooms: function (opts) {
       if (this.mode !== 'api') return Promise.resolve({ rooms: [], count: 0, filtered: false });
-      var q = '';
+      var parts = [];
+      if (opts && opts.facultyId) parts.push('facultyId=' + encodeURIComponent(opts.facultyId));
       if (opts && opts.date && opts.start && opts.end) {
-        q = '?date=' + encodeURIComponent(opts.date) + '&start=' + encodeURIComponent(opts.start) + '&end=' + encodeURIComponent(opts.end);
+        parts.push('date=' + encodeURIComponent(opts.date));
+        parts.push('start=' + encodeURIComponent(opts.start));
+        parts.push('end=' + encodeURIComponent(opts.end));
       }
-      return request('/api/exams/rooms' + q);
+      return request('/api/exams/rooms' + (parts.length ? '?' + parts.join('&') : ''));
     },
     examsMine: function () {
       return this.mode === 'api' ? request('/api/exams/mine')

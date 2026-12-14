@@ -50,6 +50,7 @@ public sealed class ExcelDataContext
         ChatMessages = Track(ExcelEntityMap.ChatMessages());
         Attendance = Track(ExcelEntityMap.Attendance());
         Exams = Track(ExcelEntityMap.Exams());
+        Rooms = Track(ExcelEntityMap.Rooms());
         Data = Track(ExcelEntityMap.Data());
         LoginSessions = Track(ExcelEntityMap.LoginSessions());
 
@@ -72,6 +73,7 @@ public sealed class ExcelDataContext
     public ExcelTable<ChatMessage> ChatMessages { get; }
     public ExcelTable<Attendance> Attendance { get; }
     public ExcelTable<Exam> Exams { get; }
+    public ExcelTable<Room> Rooms { get; }
     public ExcelTable<DataLogEntry> Data { get; }
     public ExcelTable<LoginSession> LoginSessions { get; }
 
