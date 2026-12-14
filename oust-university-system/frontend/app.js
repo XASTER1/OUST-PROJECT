@@ -336,6 +336,18 @@
   }
 
   function render(view, params) {
+    // حارس الصلاحيات: الدور لازم يكون عنده الصفحة دي في قائمته.
+    // الخادم بيرفض أي طلب مش من حقه، لكن الصفحة نفسها ما تتفتحش أصلًا لو الدور مش من حقه.
+    var role = state.user && state.user.role;
+    var allowed = NAV[role] || [];
+    if (!allowed.some(function (item) { return item.id === view; })) {
+      if (view !== 'dashboard' && allowed.length) {
+        toast('الصفحة دي مش متاحة لحسابك.', 'danger');
+        navigate('dashboard', {}, true);
+        return;
+      }
+      if (!allowed.length) return;
+    }
     clearPoll();
     state.view = view;
     state.params = params || {};
