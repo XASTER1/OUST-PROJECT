@@ -306,7 +306,17 @@
     'لغة الواجهة': 'Interface language',
     'العربية': 'Arabic',
     'الإنجليزية': 'English',
-    'اللغة بتتحفظ مع حسابك، والواجهة بتتغيّر على طول.': 'The language is saved with your account and the interface changes right away.'
+    'اللغة بتتحفظ مع حسابك، والواجهة بتتغيّر على طول.': 'The language is saved with your account and the interface changes right away.',
+    'رصد درجات السكشنات': 'Section grades',
+    'حضور السكشنات': 'Section attendance',
+    'مواعيد المحاضرات والسكشنات': 'Lecture and section times',
+    'سجّل حضور وغياب طلبة محاضراتك أو السكشنات': 'Record attendance for your lectures or sections',
+    'المحاضرة / السكشن:': 'Lecture / section:',
+    'غياب السكشنات': 'Section absences',
+    'اختار سكشن.': 'Choose a section.',
+    'سكشن': 'Section',
+    'سكشنات': 'Sections',
+    'الحضور بيتسجل من الدكتور (محاضرة) والمعيد (السكشن).': 'Attendance is recorded by the doctor (lecture) and the teaching assistant (section).'
   };
 
   var lang = 'ar';
