@@ -300,9 +300,13 @@ public static class ExcelSeeder
         // المعدل العالي بياخد مقرر أو اتنين زيادة من الفرقة اللي بعدها،
         // وطلاب الفرقة الرابعة عندهم سقف 6 لأن مشروع التخرج بياخد وقت أكبر.
         var students = db.Users.Where(u => u.Role == UserRole.Student).ToList();
+        // كل سكاشن المادة مرتّبة: التسجيل بيختار سكشن وقته فاضي للطالب، مش أول سكشن وبس.
         var sectionsByCourse = db.Sections.Items
             .GroupBy(s => s.CourseId)
-            .ToDictionary(g => g.Key, g => g.OrderBy(s => s.Id).First());
+            .ToDictionary(g => g.Key, g => g.OrderBy(s => s.Id).ToList());
+        var lecturesByCourse = db.Lectures.Items
+            .GroupBy(l => l.CourseId)
+            .ToDictionary(g => g.Key, g => g.OrderBy(l => l.Id).First());
 
         var componentsByCourse = db.GradeComponents.Items
             .GroupBy(c => c.CourseId)
@@ -335,9 +339,24 @@ public static class ExcelSeeder
 
             courseCounts[student.Id] = plan.Count;
 
+            // أوقات محاضرات مقررات الطالب: أي سكشن يقع فيها مش مناسب.
+            var busySlots = new HashSet<(string Day, int Slot)>();
+            foreach (var c in plan)
+                if (lecturesByCourse.TryGetValue(c.Id, out var lec) && TimetableRecolorer.SlotIndex(lec.StartTime) >= 0)
+                    busySlots.Add((lec.Day, TimetableRecolorer.SlotIndex(lec.StartTime)));
+
             foreach (var course in plan)
             {
-                if (!sectionsByCourse.TryGetValue(course.Id, out var section)) continue;
+                if (!sectionsByCourse.TryGetValue(course.Id, out var candidates) || candidates.Count == 0) continue;
+
+                // أول سكشن وقته مش متعارض مع اللي الطالب خده؛ لو كله متعارض بناخد الأول.
+                var section = candidates.FirstOrDefault(sec =>
+                {
+                    var si = TimetableRecolorer.SlotIndex(sec.StartTime);
+                    return si >= 0 && !busySlots.Contains((sec.Day, si));
+                }) ?? candidates[0];
+                var picked = TimetableRecolorer.SlotIndex(section.StartTime);
+                if (picked >= 0) busySlots.Add((section.Day, picked));
 
                 var enrollment = new Enrollment
                 {
