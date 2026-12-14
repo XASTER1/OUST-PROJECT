@@ -215,12 +215,15 @@ public class DashboardController : ControllerBase
         // الكتالوج بيتعرض جنبه باسمه، والفرق بينهم (مقررات من غير تسجيل) بيبان كرقم لوحده
         // عشان الرقمين ما يتلخبطوش.
         var enrolledCourseCount = await _db.Enrollments.Select(e => e.CourseId).Distinct().CountAsync();
+        var perFacultyCourses = await _db.Courses.GroupBy(c => c.FacultyId).Select(g => g.Count()).ToListAsync();
         var catalogOnly = Math.Max(0, courseCount - enrolledCourseCount);
         dashboard.Stats.Add(new StatDto
         {
             Label = "المقررات",
             Value = enrolledCourseCount,
-            Foot = $"فيها تسجيل · الكتالوج {courseCount}" + (catalogOnly > 0 ? $" · {catalogOnly} من غير تسجيل" : string.Empty)
+            Foot = $"فيها تسجيل · الكتالوج {courseCount}"
+                + (catalogOnly > 0 ? $" · {catalogOnly} من غير تسجيل" : string.Empty)
+                + $" ({CourseCountFoot(courseCount, perFacultyCourses)})"
         });
 
         dashboard.Stats.Add(new StatDto
