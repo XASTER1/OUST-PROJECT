@@ -73,7 +73,10 @@ public class DashboardController : ControllerBase
 
         dashboard.Stats.Add(new StatDto { Label = "المقررات المسجّلة", Value = items.Count, Foot = "الترم الحالي" });
         dashboard.Stats.Add(new StatDto { Label = "الساعات المعتمدة", Value = creditHours, Foot = "الحد الأقصى 18 ساعة" });
-        dashboard.Stats.Add(new StatDto { Label = "المتوسط الحالي", Value = $"{average:F1}%", Foot = "تقدير " + FacultyScale.Grade(average, facultyCode).Letter });
+        // طالب لسه ماعندهوش درجات: شرطة بدل "0.0% تقدير F".
+        dashboard.Stats.Add(items.Count == 0
+            ? new StatDto { Label = "المتوسط الحالي", Value = "—", Foot = "يظهر بعد رصد الدرجات" }
+            : new StatDto { Label = "المتوسط الحالي", Value = $"{average:F1}%", Foot = "تقدير " + FacultyScale.Grade(average, facultyCode).Letter });
         dashboard.Stats.Add(new StatDto
         {
             Label = "المعدل الفصلي",
@@ -161,7 +164,9 @@ public class DashboardController : ControllerBase
         var courseCount = await _db.Courses.CountAsync();
 
         dashboard.Stats.Add(new StatDto { Label = "الكليات", Value = faculties.Count, Foot = "هندسة · حاسبات · أعمال · صيدلة" });
-        dashboard.Stats.Add(new StatDto { Label = "الطلاب", Value = studentCount, Foot = "450 طالب لكل فرقة" });
+        var levelCount = _db.Levels.Count();
+        var perLevel = levelCount == 0 ? studentCount : (int)Math.Round(studentCount / (double)levelCount);
+        dashboard.Stats.Add(new StatDto { Label = "الطلاب", Value = studentCount, Foot = $"≈ {perLevel} طالب لكل فرقة" });
         dashboard.Stats.Add(new StatDto { Label = "المقررات", Value = courseCount, Foot = "4 فرق × 4 كليات" });
         dashboard.Stats.Add(new StatDto { Label = "أعضاء هيئة التدريس", Value = staffCount, Foot = "دكاترة ومعيدين" });
 
