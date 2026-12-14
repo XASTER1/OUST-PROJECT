@@ -1,0 +1,115 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Oust.Api.Data.Excel;
+using Oust.Api.Models;
+using Oust.Api.Services;
+
+namespace Oust.Api.Controllers;
+
+/// <summary>
+/// الإنذارات الأكاديمية: الأدمن بيبعت إنذار لطالب في مقرر معيّن (سبب: حضور أو نتائج ضعيفة)،
+/// والطالب بيشوفه في حسابه. مفيش بريد — الإشعار جوه النظام بس.
+/// </summary>
+[ApiController]
+[Route("api/warnings")]
+[Authorize]
+public class WarningsController : ControllerBase
+{
+    private readonly ExcelDataContext _db;
+    public WarningsController(ExcelDataContext db) => _db = db;
+
+    /// <summary>الأدمن بيبعت إنذار.</summary>
+    [HttpPost]
+    [Authorize(Roles = "Admin")]
+    public async Task<IActionResult> Create([FromBody] CreateWarningRequest request)
+    {
+        if (request == null || request.StudentId <= 0)
+            return BadRequest(new { message = "اختار الطالب." });
+
+        var student = _db.Users.FirstOrDefault(u => u.Id == request.StudentId);
+        if (student == null || student.Role != UserRole.Student)
+            return BadRequest(new { message = "الطالب غير موجود." });
+
+        var course = _db.Courses.FirstOrDefault(c => c.Code == request.CourseCode);
+        if (course == null)
+            return BadRequest(new { message = "اختار المادة." });
+
+        var reason = string.Equals(request.Reason, "WeakResults", StringComparison.OrdinalIgnoreCase)
+            ? "WeakResults" : "Attendance";
+
+        var warning = new AcademicWarning
+        {
+            StudentId = student.Id,
+            CourseCode = course.Code,
+            CourseName = course.NameAr,
+            Reason = reason,
+            Note = (request.Note ?? string.Empty).Trim(),
+            CreatedById = User.GetUserId(),
+            CreatedAt = DateTime.UtcNow,
+            SeenByStudent = false
+        };
+        _db.AcademicWarnings.Add(warning);
+
+        var reasonText = reason == "Attendance" ? "بسبب الحضور" : "بسبب نتائج ضعيفة";
+        _db.StudentNotices.Add(new StudentNotice
+        {
+            StudentId = student.Id,
+            Kind = "Warning",
+            Title = "إنذار أكاديمي — " + course.Code,
+            Body = "عليك إنذار أكاديمي في مادة " + course.NameAr + " (" + course.Code + ") " + reasonText +
+                   (warning.Note.Length > 0 ? ". " + warning.Note : "."),
+            CreatedAt = DateTime.UtcNow
+        });
+
+        await _db.SaveChangesAsync();
+        return Ok(new { ok = true, id = warning.Id, studentId = student.Id, courseCode = course.Code, reason });
+    }
+
+    /// <summary>إنذارات طالب معيّن — للأدمن.</summary>
+    [HttpGet]
+    [Authorize(Roles = "Admin")]
+    public IActionResult List([FromQuery] int? studentId)
+    {
+        var rows = _db.AcademicWarnings
+            .Where(w => studentId == null || w.StudentId == studentId)
+            .OrderByDescending(w => w.CreatedAt)
+            .Take(500)
+            .Select(w => new
+            {
+                w.Id,
+                w.StudentId,
+                studentCode = _db.Users.FirstOrDefault(u => u.Id == w.StudentId)?.Username ?? string.Empty,
+                studentName = _db.Users.FirstOrDefault(u => u.Id == w.StudentId)?.FullName ?? string.Empty,
+                w.CourseCode,
+                w.CourseName,
+                w.Reason,
+                w.Note,
+                w.CreatedAt,
+                w.SeenByStudent
+            })
+            .ToList();
+        return Ok(rows);
+    }
+
+    /// <summary>إنذارات الطالب نفسه.</summary>
+    [HttpGet("mine")]
+    [Authorize(Roles = "Student")]
+    public IActionResult Mine()
+    {
+        var userId = User.GetUserId();
+        var rows = _db.AcademicWarnings
+            .Where(w => w.StudentId == userId)
+            .OrderByDescending(w => w.CreatedAt)
+            .Select(w => new { w.Id, w.CourseCode, w.CourseName, w.Reason, w.Note, w.CreatedAt, w.SeenByStudent })
+            .ToList();
+        return Ok(rows);
+    }
+}
+
+public class CreateWarningRequest
+{
+    public int StudentId { get; set; }
+    public string CourseCode { get; set; } = string.Empty;
+    public string Reason { get; set; } = "Attendance";
+    public string Note { get; set; } = string.Empty;
+}
