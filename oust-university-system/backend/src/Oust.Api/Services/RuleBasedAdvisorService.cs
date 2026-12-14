@@ -493,8 +493,10 @@ public class RuleBasedAdvisorService : IAiAdvisorService
         var askedTopic = topics.FirstOrDefault(t => MatchesTopic(message, t));
 
         // لو الطالب سمّى محورًا بعينه ومفيش شرح محفوظ ليه، ما نجاوبش بشرح محور تاني مكانه.
-        var concept = FindConcept(message)
-                      ?? (askedTopic == null ? FindConcept(course?.Topics ?? string.Empty) : null);
+        // لو الطالب سمّى محورًا: المفهوم لازم يطابق اسم المحور نفسه، مش أي كلمة جوه السؤال.
+        var concept = askedTopic != null
+            ? ConceptForTopic(askedTopic)
+            : (FindConcept(message) ?? FindConcept(course?.Topics ?? string.Empty));
         var reply = new AdvisorReply { Intent = "explain" };
 
         if (concept != null)
@@ -532,6 +534,21 @@ public class RuleBasedAdvisorService : IAiAdvisorService
         reply.Suggestions.Add("اقترح مواد الترم الجاي");
         reply.Suggestions.Add("في تعارض في جدولي؟");
         return reply;
+    }
+
+    /// <summary>المفهوم اللي عنوانه هو نفس المحور (أو جواه) — عشان «بحوث التسويق» ما تتردّش بـMarketing Mix.</summary>
+    private static Concept? ConceptForTopic(string topic)
+    {
+        var name = Normalize(EnglishTopic(topic));
+        if (name.Length == 0) return null;
+        foreach (var concept in Glossary)
+        {
+            var title = Normalize(concept.Title);
+            if (title.Length == 0) continue;
+            if (name == title || name.Contains(title, StringComparison.Ordinal) || title.Contains(name, StringComparison.Ordinal))
+                return concept;
+        }
+        return null;
     }
 
     /// <summary>هل الطالب سمّى المحور ده في سؤاله (بالعربي زي البيانات أو بالإنجليزي زي العرض)؟</summary>
