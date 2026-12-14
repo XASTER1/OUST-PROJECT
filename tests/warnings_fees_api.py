@@ -123,6 +123,20 @@ for path in ("/api/fees", "/api/warnings", "/api/fees/mine", "/api/warnings/mine
     status, _ = call("GET", path)
     check("wall: %s rejects a request with no token" % path, status == 401, status)
 
+# --- course lists by role: the admin has no lectures of his own ---
+status, admin_courses = call("GET", "/api/courses", token=admin)
+status2, doctor_courses = call("GET", "/api/courses", token=doctor)
+status3, ta_courses = call("GET", "/api/courses", token=ta)
+check("courses: admin with no lectures still gets every course",
+      status == 200 and len(admin_courses) >= 80, (status, len(admin_courses) if isinstance(admin_courses, list) else admin_courses))
+check("courses: doctor gets only his own courses",
+      status2 == 200 and 0 < len(doctor_courses) < len(admin_courses), len(doctor_courses) if isinstance(doctor_courses, list) else doctor_courses)
+check("courses: ta gets only his own courses",
+      status3 == 200 and 0 < len(ta_courses) < len(admin_courses), len(ta_courses) if isinstance(ta_courses, list) else ta_courses)
+status, students_page = call("GET", "/api/admin/users?page=1&pageSize=200", token=admin)
+student_rows = [r for r in students_page.get("rows", []) if r.get("role") == "Student"]
+check("warning form: the admin student source has students in it", len(student_rows) > 0, len(student_rows))
+
 # --- login: no username enumeration ---
 status_a, body_a = call("POST", "/api/auth/login", {"username": "CS-1-0001", "password": "wrong-password"})
 status_b, body_b = call("POST", "/api/auth/login", {"username": "NO-SUCH-USER", "password": "wrong-password"})
