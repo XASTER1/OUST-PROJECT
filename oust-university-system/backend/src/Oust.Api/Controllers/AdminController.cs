@@ -667,6 +667,12 @@ public class AdminController : ControllerBase
         return Ok(result);
     }
 
+    /// <summary>خطة توزيع السكاشن على المعيدين بتدفق شاملة — قراءة فقط، ما بتغيّر أي حاجة.</summary>
+    [HttpPost("staff/flow")]
+    [Authorize(Roles = "Admin")]
+    public IActionResult StaffFlowPlan([FromQuery] int tas = 118, [FromQuery] int cap = 2)
+        => Ok(StaffFlow.Plan(_db, tas, cap));
+
     [HttpPost("flush")]
     public IActionResult Flush() => Ok(new { written = _db.Flush(), file = Path.GetFileName(_db.FilePath) });
 
