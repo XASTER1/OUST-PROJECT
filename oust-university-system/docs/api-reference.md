@@ -31,7 +31,7 @@
 ### `POST /api/auth/login`
 
 ```json
-{ "username": "CS-1-0001", "password": "Oust@2026" }
+{ "username": "CS-1-0001", "password": "<كلمة المرور>" }
 ```
 
 **200** → `{ "token": "eyJ…", "user": { … } }`
@@ -43,7 +43,7 @@
 ### `POST /api/auth/change-password`
 
 ```json
-{ "currentPassword": "Oust@2026", "newPassword": "MyStrongPass1" }
+{ "currentPassword": "<كلمة المرور الحالية>", "newPassword": "MyStrongPass1" }
 ```
 
 **200** → `{ "ok": true }` · **400** → الباسورد الحالي غلط أو الجديد أقل من ٨ حروف.

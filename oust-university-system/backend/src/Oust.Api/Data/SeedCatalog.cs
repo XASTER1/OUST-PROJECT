@@ -14,12 +14,13 @@ public static class SeedCatalog
 {
     public const string Semester = "خريف 2026";
     public const int StudentsPerLevel = 450;
-    // كلمة مرور واحدة لكل الحسابات (ديمو): طلبة ومعيدين ودكاترة وأدمن
-    public const string StudentPassword = "Oust@2026";
-    public const string DoctorPassword = StudentPassword;
-    public const string TaPassword = StudentPassword;
+    // كلمة مرور واحدة لكل الحسابات المولّدة: بتتقرأ من متغير بيئة وقت التشغيل،
+    // ولو مش موجود بتتولّد عشوائية — مفيش أي نص صريح لكلمة مرور في الكود.
+    public static readonly string StudentPassword = SeedPassword.Value;
+    public static readonly string DoctorPassword = StudentPassword;
+    public static readonly string TaPassword = StudentPassword;
     public const string AdminUsername = "admin";
-    public const string AdminPassword = StudentPassword;
+    public static readonly string AdminPassword = StudentPassword;
     public const string AdminFullName = "إدارة النظام";
 
     public static readonly string[] FirstNames = new[]
@@ -255,5 +256,21 @@ public static class SeedCatalog
             }
             return (int)(hash & 0x7FFFFFFF);
         }
+    }
+}
+
+/// <summary>
+/// كلمة المرور المشتركة للحسابات المولّدة: من متغير البيئة SEED_SHARED_PASSWORD،
+/// ولو مش موجود بتتولّد عشوائية مرة واحدة وقت التشغيل ومش بتتكتب في أي ملف.
+/// </summary>
+internal static class SeedPassword
+{
+    public static readonly string Value = Resolve();
+
+    private static string Resolve()
+    {
+        var fromEnv = Environment.GetEnvironmentVariable("SEED_SHARED_PASSWORD");
+        if (!string.IsNullOrWhiteSpace(fromEnv)) return fromEnv;
+        return Guid.NewGuid().ToString("N")[..10] + "Aa1!";
     }
 }

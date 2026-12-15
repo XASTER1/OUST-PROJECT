@@ -24,6 +24,11 @@ import urllib.request
 BASE = (sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:5199").rstrip("/")
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FRONTEND = os.path.join(REPO, "oust-university-system", "frontend")
+# بيانات الدخول بتيجي من البيئة: مفيش كلمة مرور مكتوبة في المستودع.
+SHARED_PASSWORD = os.environ.get("OUST_SHARED_PASSWORD") or os.environ.get("OUST_STUDENT_PASSWORD") or ""
+ADMIN_PASSWORD = os.environ.get("OUST_ADMIN_PASSWORD") or ""
+if not SHARED_PASSWORD or not ADMIN_PASSWORD:
+    sys.exit("set OUST_SHARED_PASSWORD and OUST_ADMIN_PASSWORD before running this script")
 JWT_KEY = "OUST-2026-dev-signing-key-change-before-production-9f3a1c"
 PASS, FAIL = [], []
 
@@ -72,10 +77,10 @@ def expired_token(sub="1"):
     return header + "." + payload + "." + sig
 
 
-admin = login("admin", "Xaster@00")
-doctor = login("DR-CS-01", "Oust@2026")
-ta = login("TA-CS-01", "Oust@2026")
-student = login("CS-1-0001", "Oust@2026")
+admin = login("admin", ADMIN_PASSWORD)
+doctor = login("DR-CS-01", SHARED_PASSWORD)
+ta = login("TA-CS-01", SHARED_PASSWORD)
+student = login("CS-1-0001", SHARED_PASSWORD)
 check("login: all four roles get tokens", all([admin, doctor, ta, student]))
 
 # --- role walls on the admin surface ---
@@ -106,8 +111,8 @@ for path in ("/api/dashboard", "/api/fees", "/api/warnings/mine", "/api/admin/us
 status, _ = call("GET", "/api/dashboard", token=expired_token())
 check("token: an expired token is refused", status == 401, status)
 
-first = login("CS-1-0003", "Oust@2026")
-login("CS-1-0003", "Oust@2026")
+first = login("CS-1-0003", SHARED_PASSWORD)
+login("CS-1-0003", SHARED_PASSWORD)
 status, body = call("GET", "/api/dashboard", token=first)
 if status == 401 and body.get("code") == "replaced":
     check("token: a replaced-session token is refused with the replaced code", True)
@@ -156,7 +161,7 @@ check("input: malformed JSON is rejected, not a server error", status == 400, st
 
 # --- what the shipped client contains ---
 # عنوان الـAPI مش سر: المتصفح لازم يعرفه عشان يكلّم الخادم. اللي بيتفحص هنا أسرار حقيقية.
-secrets = ["Oust@2026", "Xaster@00", "PBKDF2$", "Bearer ey"]
+secrets = [s for s in (SHARED_PASSWORD, ADMIN_PASSWORD) if s] + ["PBKDF2$", "Bearer ey"]
 leaks = []
 for root, _dirs, files in os.walk(FRONTEND):
     for name in files:
