@@ -10,6 +10,7 @@ Runs against a locally started API on a copy of the workbook, never production:
 
 Prints one line per test and a pass/fail count. Exit code 1 if anything fails.
 """
+import os
 import json
 import sys
 import urllib.parse
@@ -47,9 +48,9 @@ def login(user, password):
 
 
 admin = login("admin", "Xaster@00")
-doctor = login("DR-CS-01", "Oust@2026")
-ta = login("TA-CS-01", "Oust@2026")
-student = login("CS-1-0002", "Oust@2026")
+doctor = login("DR-CS-01", os.environ.get("OUST_DOCTOR_PASSWORD", ""))
+ta = login("TA-CS-01", os.environ.get("OUST_TA_PASSWORD", ""))
+student = login("CS-1-0002", os.environ.get("OUST_STUDENT_PASSWORD", ""))
 student_id = 1863
 check("login: admin, doctor, ta and student all get tokens", all([admin, doctor, ta, student]))
 
@@ -242,7 +243,7 @@ status_locked, body_locked = call("POST", "/api/auth/login", {"username": locked
 check("login: repeated failures end in 429", status_locked == 429, (status_locked, body_locked))
 check("login: the lockout answer says how long to wait",
       isinstance(body_locked.get("retryAfterSeconds"), int) and body_locked["retryAfterSeconds"] > 0, body_locked)
-status_correct, _ = call("POST", "/api/auth/login", {"username": locked_user, "password": "Oust@2026"})
+status_correct, _ = call("POST", "/api/auth/login", {"username": locked_user, "password": os.environ.get("OUST_STUDENT_PASSWORD", "")})
 check("login: even the right password is refused while locked", status_correct == 429, status_correct)
 
 print()
