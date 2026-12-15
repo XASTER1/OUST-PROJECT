@@ -30,9 +30,9 @@ FE = os.path.join(REPO, "oust-university-system", "frontend")
 CHROME = os.environ.get("CHROME", "google-chrome")
 COMBOS = [
     ("Admin", "admin", "Xaster@00", ["dashboard", "fees", "warn"]),
-    ("Student", "CS-1-0001", "Oust@2026", ["dashboard", "warnings"]),
-    ("Doctor", "DR-CS-01", "Oust@2026", ["dashboard", "warn"]),
-    ("Ta", "TA-CS-01", "Oust@2026", ["dashboard"]),
+    ("Student", "CS-1-0001", os.environ.get("OUST_STUDENT_PASSWORD", ""), ["dashboard", "warnings"]),
+    ("Doctor", "DR-CS-01", os.environ.get("OUST_DOCTOR_PASSWORD", ""), ["dashboard", "warn"]),
+    ("Ta", "TA-CS-01", os.environ.get("OUST_TA_PASSWORD", ""), ["dashboard"]),
 ]
 HARNESS = """<html><body style="margin:0"><iframe id="f" style="border:0;width:100%%;height:100vh"></iframe>
 <script>
