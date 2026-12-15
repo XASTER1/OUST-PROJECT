@@ -19,7 +19,7 @@ jobs:
     name: Frontend JS syntax
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
@@ -48,7 +48,7 @@ jobs:
     name: Against the deployed API
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Run API tests against Railway
         # كلمة مرور الأدمن بتيجي من GitHub secret، مش من نص في الريبو.
         # لو السيكرت مش متضاف، الاختبار بيفشل عند تسجيل دخول الأدمن وبيقول السبب.
@@ -67,7 +67,7 @@ jobs:
     name: Persistence across a restart (local instance)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
