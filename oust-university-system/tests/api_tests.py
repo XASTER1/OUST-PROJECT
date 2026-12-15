@@ -14,10 +14,13 @@ something the harness does, not the API:
     python3 api_tests.py --base-url URL --mode verify --state /tmp/oust-state.json
 
 Credentials come from the environment so nothing secret lives in the repo:
-    OUST_STUDENT / OUST_STUDENT_PASSWORD   (default CS-1-0001 / Oust@2026)
-    OUST_DOCTOR  / OUST_DOCTOR_PASSWORD    (default DR-CS-01  / Oust@2026)
-    OUST_TA      / OUST_TA_PASSWORD        (default TA-CS-01  / Oust@2026)
-    OUST_ADMIN   / OUST_ADMIN_PASSWORD     (default admin / Oust@2026)
+    OUST_STUDENT / OUST_STUDENT_PASSWORD   (username defaults to CS-1-0001)
+    OUST_DOCTOR  / OUST_DOCTOR_PASSWORD    (username defaults to DR-CS-01)
+    OUST_TA      / OUST_TA_PASSWORD        (username defaults to TA-CS-01)
+    OUST_ADMIN   / OUST_ADMIN_PASSWORD     (username defaults to admin)
+    The four password variables are required. A missing one skips that sign-in
+    check with a printed reason; the script never falls back to a password
+    written in the repo.
     OUST_PAGES_URL (default https://xaster1.github.io/OUST-PROJECT/)
 
 Exit code 0 only when every check passed.
@@ -88,15 +91,15 @@ def role_of(base, token):
 
 def check_roles(base):
     cases = [
-        ("student", env("OUST_STUDENT", "CS-1-0001"), env("OUST_STUDENT_PASSWORD", "Oust@2026"), "Student"),
-        ("doctor", env("OUST_DOCTOR", "DR-CS-01"), env("OUST_DOCTOR_PASSWORD", "Oust@2026"), "Doctor"),
-        ("ta", env("OUST_TA", "TA-CS-01"), env("OUST_TA_PASSWORD", "Oust@2026"), "Ta"),
-        ("admin", env("OUST_ADMIN", "admin"), env("OUST_ADMIN_PASSWORD", "Oust@2026"), "Admin"),
+        ("student", env("OUST_STUDENT", "CS-1-0001"), env("OUST_STUDENT_PASSWORD", None), "Student"),
+        ("doctor", env("OUST_DOCTOR", "DR-CS-01"), env("OUST_DOCTOR_PASSWORD", None), "Doctor"),
+        ("ta", env("OUST_TA", "TA-CS-01"), env("OUST_TA_PASSWORD", None), "Ta"),
+        ("admin", env("OUST_ADMIN", "admin"), env("OUST_ADMIN_PASSWORD", None), "Admin"),
     ]
     tokens = {}
     for label, user, password, expected in cases:
         if not password:
-            skip("sign-in " + label, "OUST_ADMIN_PASSWORD secret is not set in the repo")
+            skip("sign-in " + label, "OUST_%s_PASSWORD is not set" % label.upper())
             continue
         status, token, body = login(base, user, password)
         if status == 401 and label == "admin":
@@ -163,7 +166,10 @@ def mode_write(base, state_path):
     if status != 200 or not isinstance(body, dict) or not body.get("code"):
         return
     username = body["code"]
-    password = env("OUST_STUDENT_PASSWORD", "Oust@2026")
+    password = env("OUST_STUDENT_PASSWORD", None)
+    if not password:
+        skip("the new student can sign in", "OUST_STUDENT_PASSWORD is not set")
+        return
 
     status, token, body = login(base, username, password)
     check("the new student can sign in", status == 200 and bool(token), "status %s %s" % (status, body))

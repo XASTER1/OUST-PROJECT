@@ -24,10 +24,7 @@ SRC = os.path.join(ROOT, "frontend", "js", "demo-data.js")
 
 SEMESTER = "خريف 2026"
 STUDENTS_PER_LEVEL = 450
-STUDENT_PASSWORD = "Oust@2026"
-DOCTOR_PASSWORD = "Doctor@2026"
-TA_PASSWORD = "Ta@2026"
-ADMIN_PASSWORD = "Admin@2026"
+# كلمة المرور مش ثابت هنا: الملف المولّد بيقراها من متغير بيئة وقت التشغيل (SeedPassword).
 PBKDF2_ITERATIONS = 100_000
 
 FACULTIES = [
@@ -140,11 +137,12 @@ def write_seed_catalog(courses, staff, first, family, out_path):
     a("{")
     a("    public const string Semester = %s;" % cs_str(SEMESTER))
     a("    public const int StudentsPerLevel = %d;" % STUDENTS_PER_LEVEL)
-    a("    public const string StudentPassword = %s;" % cs_str(STUDENT_PASSWORD))
-    a("    public const string DoctorPassword = %s;" % cs_str(DOCTOR_PASSWORD))
-    a("    public const string TaPassword = %s;" % cs_str(TA_PASSWORD))
+    a("    // كلمة المرور بتيجي من متغير البيئة SEED_SHARED_PASSWORD وقت التشغيل (شوف SeedPassword).")
+    a("    public static readonly string StudentPassword = SeedPassword.Value;")
+    a("    public static readonly string DoctorPassword = StudentPassword;")
+    a("    public static readonly string TaPassword = StudentPassword;")
     a("    public const string AdminUsername = \"admin\";")
-    a("    public const string AdminPassword = %s;" % cs_str(ADMIN_PASSWORD))
+    a("    public static readonly string AdminPassword = StudentPassword;")
     a("    public const string AdminFullName = \"إدارة النظام\";")
     a("")
     a("    public static readonly string[] FirstNames = new[]")

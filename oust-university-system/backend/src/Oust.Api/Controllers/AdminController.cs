@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Authorization;
+using ClosedXML.Excel;
 using Microsoft.AspNetCore.Mvc;
 using Oust.Api.Data;
 using Oust.Api.Data.Excel;
@@ -147,20 +148,20 @@ public class AdminController : ControllerBase
         var emailProblem = DataValidation.EmailProblem(email);
         if (emailProblem != null) return BadRequest(new { message = emailProblem });
 
-        var plainPassword = role == UserRole.Student
-            ? SeedCatalog.StudentPassword
-            : (role == UserRole.Doctor ? SeedCatalog.DoctorPassword : SeedCatalog.TaPassword);
+        // الحساب الجديد بياخد نفس هاش كلمة المرور الموحّدة من حساب موجود بنفس الدور،
+        // فمفيش أي كلمة مرور نصية في الكود ولا في الطلب.
+        var passwordHash = await SharedPasswordHashAsync(role);
 
         var user = new AppUser
         {
             Username = username,
             FullName = request.FullName.Trim(),
             Email = email,
-            PasswordHash = _passwords.Hash(plainPassword),
+            PasswordHash = passwordHash,
             Role = role,
             FacultyId = faculty.Id,
             LevelId = role == UserRole.Student ? level.Id : (int?)null,
-            MustChangePassword = role == UserRole.Student,
+            MustChangePassword = false,
             IsActive = true
         };
 
@@ -666,6 +667,79 @@ public class AdminController : ControllerBase
         return Ok(new { updated = accounts.Count, adminsSkipped = _db.Users.Items.Count(u => u.Role == UserRole.Admin) });
     }
 
+    /// <summary>
+    /// تطبيق عمود PasswordHash من شيت Users في ملف Excel مرفوع: بيطابق بالـUsername
+    /// وبينسخ الهاش بس. مفيش أي كلمة مرور نصية في الطلب ولا في الرد، وحساب الإدارة بيتخطى.
+    /// </summary>
+    [HttpPost("users/import-hashes")]
+    public async Task<IActionResult> ImportPasswordHashes(IFormFile? file)
+    {
+        if (file == null || file.Length == 0) return BadRequest(new { message = "الملف مطلوب." });
+
+        var rows = new List<(string Username, string Hash)>();
+        using (var buffer = new MemoryStream())
+        {
+            await file.CopyToAsync(buffer);
+            buffer.Position = 0;
+            using var workbook = new XLWorkbook(buffer);
+            if (!workbook.Worksheets.TryGetWorksheet("Users", out var sheet))
+                return BadRequest(new { message = "الشيت Users مش موجود في الملف." });
+
+            var userCol = 0;
+            var hashCol = 0;
+            foreach (var cell in sheet.Row(1).CellsUsed())
+            {
+                var text = cell.GetString().Trim();
+                if (string.Equals(text, "Username", StringComparison.OrdinalIgnoreCase)) userCol = cell.Address.ColumnNumber;
+                if (string.Equals(text, "PasswordHash", StringComparison.OrdinalIgnoreCase)) hashCol = cell.Address.ColumnNumber;
+            }
+            if (userCol == 0 || hashCol == 0)
+                return BadRequest(new { message = "لازم عمودين Username و PasswordHash." });
+
+            foreach (var row in sheet.RowsUsed().Skip(1))
+            {
+                var username = row.Cell(userCol).GetString().Trim();
+                var hash = row.Cell(hashCol).GetString().Trim();
+                if (username.Length == 0 || !hash.StartsWith("PBKDF2$", StringComparison.Ordinal)) continue;
+                rows.Add((username, hash));
+            }
+        }
+
+        var applied = 0;
+        var skippedAdmins = 0;
+        var unknown = new List<string>();
+        foreach (var (username, hash) in rows)
+        {
+            var user = _db.Users.Items.FirstOrDefault(u => string.Equals(u.Username, username, StringComparison.OrdinalIgnoreCase));
+            if (user == null) { unknown.Add(username); continue; }
+            if (user.Role == UserRole.Admin) { skippedAdmins++; continue; }
+            user.PasswordHash = hash;
+            user.MustChangePassword = false;
+            _db.Users.Update(user);
+            applied++;
+        }
+
+        await _db.SaveChangesAsync();
+        _db.Flush();
+        return Ok(new { applied, skippedAdmins, unknown = unknown.Count, unknownSample = unknown.Take(10).ToList() });
+    }
+
+    /// <summary>
+    /// هاش كلمة المرور الموحّدة الحالية: بناخده من حساب موجود بدل ما نخزّن الكلمة نفسها في أي مكان.
+    /// </summary>
+    private Task<string> SharedPasswordHashAsync(UserRole? role)
+    {
+        var candidates = _db.Users.Items
+            .Where(u => u.Role != UserRole.Admin && u.IsActive
+                        && !string.IsNullOrEmpty(u.PasswordHash)
+                        && u.PasswordHash.StartsWith("PBKDF2$"))
+            .OrderBy(u => u.Id)
+            .ToList();
+        var pick = (role.HasValue ? candidates.FirstOrDefault(u => u.Role == role.Value) : null)
+                   ?? candidates.FirstOrDefault();
+        return Task.FromResult(pick?.PasswordHash ?? _passwords.Hash(SeedCatalog.StudentPassword));
+    }
+
     [HttpPost("users/{id:int}/password")]
     public async Task<IActionResult> SetUserPassword(int id, [FromBody] ResetPasswordRequest request)
     {
@@ -876,7 +950,7 @@ public class AdminController : ControllerBase
     public async Task<IActionResult> ExpandStaff([FromQuery] bool apply = false,
         [FromQuery] int tas = 118, [FromQuery] int doctors = 40)
     {
-        var result = StaffExpansion.Run(_db, apply, tas, doctors, _passwords.Hash("Oust@2026"));
+        var result = StaffExpansion.Run(_db, apply, tas, doctors, await SharedPasswordHashAsync(null));
         if (apply)
         {
             await _db.SaveChangesAsync();

@@ -55,6 +55,10 @@ jobs:
         env:
           OUST_ADMIN: ${{ vars.OUST_ADMIN || 'admin' }}
           OUST_ADMIN_PASSWORD: ${{ secrets.OUST_ADMIN_PASSWORD }}
+          # كلمة المرور الموحّدة للحسابات العادية بتيجي من secret، مش من نص في الريبو.
+          OUST_STUDENT_PASSWORD: ${{ secrets.OUST_SHARED_PASSWORD }}
+          OUST_DOCTOR_PASSWORD: ${{ secrets.OUST_SHARED_PASSWORD }}
+          OUST_TA_PASSWORD: ${{ secrets.OUST_SHARED_PASSWORD }}
         run: |
           python3 oust-university-system/tests/api_tests.py \
             --base-url https://oust-project-production.up.railway.app
@@ -70,6 +74,11 @@ jobs:
       - name: Build the API
         run: dotnet build oust-university-system/backend/src/Oust.Api/Oust.Api.csproj -c Release
       - name: Make a change, restart, assert it survived
+        env:
+          OUST_ADMIN_PASSWORD: ${{ secrets.OUST_ADMIN_PASSWORD }}
+          OUST_STUDENT_PASSWORD: ${{ secrets.OUST_SHARED_PASSWORD }}
+          OUST_DOCTOR_PASSWORD: ${{ secrets.OUST_SHARED_PASSWORD }}
+          OUST_TA_PASSWORD: ${{ secrets.OUST_SHARED_PASSWORD }}
         run: |
           set -euo pipefail
           API=oust-university-system/backend/src/Oust.Api
