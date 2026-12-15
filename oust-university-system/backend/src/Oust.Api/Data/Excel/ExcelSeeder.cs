@@ -41,9 +41,12 @@ public static class ExcelSeeder
         db.SuppressLog = true;
         db.AutoSavePaused = true;
 
-        // كلمة مرور واحدة لكل الحسابات: بنحسب الهاش مرة واحدة ونستخدمه للكل
-        // (نفس كلمة المرور فعلاً، فمفيش داعي لـ7,260 حساب PBKDF2 وقت التهيئة).
-        var sharedHash = passwords.Hash(TempPasswordPolicy.SharedPassword);
+        // كلمة مرور واحدة لكل الحسابات: بنحسب الهاش مرة واحدة ونستخدمه للكل.
+        // الكلمة نفسها مش موجودة في الكود: بتتقرأ من متغير بيئة وقت التهيئة،
+        // ولو مش موجود بيتولّد واحد عشوائي ومش بيتحفظ في أي مكان كنص.
+        var seedPassword = Environment.GetEnvironmentVariable("SEED_SHARED_PASSWORD");
+        if (string.IsNullOrWhiteSpace(seedPassword)) seedPassword = Guid.NewGuid().ToString("N") + "Aa1!";
+        var sharedHash = passwords.Hash(seedPassword);
 
         db.Users.Add(new AppUser
         {

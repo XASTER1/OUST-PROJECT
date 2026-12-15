@@ -641,6 +641,31 @@ public class AdminController : ControllerBase
     /// تغيير كلمة مرور حساب بكلمة حقيقية: بتتخزن PBKDF2 نهائي، ومن غير أي علامة مؤقتة.
     /// (كان أي تعديل على حساب بيرجّعه لباسورد مؤقت ويفرض تغييره.)
     /// </summary>
+    /// <summary>
+    /// تدوير كلمة المرور الموحّدة: بياخد الكلمة الجديدة في الطلب، ويحسب لها PBKDF2،
+    /// وبيحطها لكل الحسابات ما عدا حساب الإدارة، وبيحفظ مرة واحدة.
+    /// الكلمة نفسها مش بتتخزّن ولا بتتطبع في أي مكان.
+    /// </summary>
+    [HttpPost("users/rotate-password")]
+    public async Task<IActionResult> RotateSharedPassword([FromBody] ResetPasswordRequest request)
+    {
+        var password = request?.NewPassword ?? string.Empty;
+        var strength = PasswordPolicy.Check(password);
+        if (!strength.Ok) return BadRequest(new { message = strength.Message });
+
+        var accounts = _db.Users.Items.Where(u => u.Role != UserRole.Admin).ToList();
+        foreach (var account in accounts)
+        {
+            account.PasswordHash = _passwords.Hash(password);
+            account.MustChangePassword = false;
+            _db.Users.Update(account);
+        }
+
+        await _db.SaveChangesAsync();
+        _db.Flush();
+        return Ok(new { updated = accounts.Count, adminsSkipped = _db.Users.Items.Count(u => u.Role == UserRole.Admin) });
+    }
+
     [HttpPost("users/{id:int}/password")]
     public async Task<IActionResult> SetUserPassword(int id, [FromBody] ResetPasswordRequest request)
     {

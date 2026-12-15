@@ -26,10 +26,6 @@ public static class ExcelEntityMap
         .Col("FullName", e => e.FullName, (e, v) => e.FullName = v ?? "")
         .Col("Email", e => e.Email, (e, v) => e.Email = v ?? "")
         .Col("PasswordHash", e => e.PasswordHash, (e, v) => e.PasswordHash = v ?? "")
-        // عمود للعرض بس: أول كلمة مرور للديمو عشان تقدر تفتح أي حساب وتجرب تدخل.
-        // لازم يتفرّغ قبل أي استخدام حقيقي — الاعتماد الفعلي على PasswordHash (PBKDF2).
-        .Col("InitialPassword", e => Oust.Api.Services.TempPasswordPolicy.DemoPasswordFor(e.Role.ToString(), e.Username),
-            (e, v) => { })
         .Col("Role", e => e.Role.ToString(), (e, v) => e.Role = CellValues.Enum(v, UserRole.Student))
         .Col("FacultyId", e => CellValues.Text(e.FacultyId), (e, v) => e.FacultyId = CellValues.IntOrNull(v))
         .Col("LevelId", e => CellValues.Text(e.LevelId), (e, v) => e.LevelId = CellValues.IntOrNull(v))
