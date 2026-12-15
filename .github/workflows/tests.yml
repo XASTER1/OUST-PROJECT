@@ -75,7 +75,8 @@ jobs:
         run: dotnet build oust-university-system/backend/src/Oust.Api/Oust.Api.csproj -c Release
       - name: Make a change, restart, assert it survived
         env:
-          OUST_ADMIN_PASSWORD: ${{ secrets.OUST_ADMIN_PASSWORD }}
+          # النسخة المحلية بتتقرا من ملف البيانات المرفوع، وحساب الإدارة فيه بنفس الكلمة المشتركة.
+          OUST_ADMIN_PASSWORD: ${{ secrets.OUST_SHARED_PASSWORD }}
           OUST_STUDENT_PASSWORD: ${{ secrets.OUST_SHARED_PASSWORD }}
           OUST_DOCTOR_PASSWORD: ${{ secrets.OUST_SHARED_PASSWORD }}
           OUST_TA_PASSWORD: ${{ secrets.OUST_SHARED_PASSWORD }}
