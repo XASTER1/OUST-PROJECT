@@ -64,23 +64,14 @@ public class AuthController : ControllerBase
             return Unauthorized(new { message = "الرقم الجامعي أو كلمة المرور غير صحيحة." });
         }
 
-        // كلمة المرور المؤقتة لكل طالب (Seed): بنطابقها ونرقّيها لـPBKDF2 أول دخول ناجح
-        var verified = false;
+        // أي هاش مؤقت قديم مبقاش مقبول؛ الحساب لازم يكون له هاش PBKDF2 حقيقي.
         if (TempPasswordPolicy.IsTemporary(user.PasswordHash))
         {
-            var temporary = TempPasswordPolicy.For(user.Username);
-            if (string.Equals(request.Password, temporary, StringComparison.Ordinal))
-            {
-                user.PasswordHash = _passwords.Hash(temporary);
-                user.MustChangePassword = true;
-                await _db.SaveChangesAsync();
-                verified = true;
-            }
+            _throttle.RecordFailure(username, ip);
+            return Unauthorized(new { message = "الرقم الجامعي أو كلمة المرور غير صحيحة." });
         }
-        else
-        {
-            verified = _passwords.Verify(request.Password, user.PasswordHash);
-        }
+
+        var verified = _passwords.Verify(request.Password, user.PasswordHash);
 
         if (!verified)
         {
